@@ -137,19 +137,25 @@ public class PremiumMenu extends Screen {
                 PURPLE
         );
 
-        graphics.drawCenteredString(
-                font,
-                "P R E M I U M",
-                width / 2,
-                top + 16,
-                PURPLE
-        );
+        PremiumLogo.draw(
+        graphics,
+        width / 2,
+        top + 5
+);
+
+graphics.drawCenteredString(
+        font,
+        "P R E M I U M",
+        width / 2,
+        top + 25,
+        PURPLE
+);
 
         graphics.drawCenteredString(
                 font,
                 "C L I E N T",
                 width / 2,
-                top + 30,
+                top + 38,
                 WHITE
         );
 
