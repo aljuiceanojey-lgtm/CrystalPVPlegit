@@ -5,10 +5,14 @@ import dev.premium.client.PremiumClient;
 import net.minecraft.client.Minecraft;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import net.minecraft.world.entity.LivingEntity;
+
 import net.minecraft.world.item.Items;
+
 import net.minecraft.world.level.Level;
+
 import net.minecraft.world.level.block.Blocks;
 
 import net.minecraft.world.phys.AABB;
@@ -16,11 +20,19 @@ import net.minecraft.world.phys.Vec3;
 
 public class SmartMode {
 
+    private static String lastReason =
+            "Waiting for target";
+
     public record Placement(
             BlockPos pos,
             boolean anchor,
             double damage
     ) {}
+
+    public static String getLastReason() {
+
+        return lastReason;
+    }
 
     public static Placement findBest(
             Minecraft mc,
@@ -28,194 +40,384 @@ public class SmartMode {
     ) {
 
         if (mc.player == null
-                || mc.level == null
-                || target == null) {
+                || mc.level == null) {
+
+            lastReason = "World not loaded";
+
+            return null;
+        }
+
+        if (target == null || !target.isAlive()) {
+
+            lastReason = "No valid target";
+
             return null;
         }
 
         var config = PremiumClient.CONFIG;
 
-        Placement best = null;
-
-        double bestScore = -Double.MAX_VALUE;
-
-        BlockPos center = target.blockPosition();
-
         boolean hasCrystal =
-                HotbarManager.has(mc, Items.END_CRYSTAL);
+                HotbarManager.has(
+                        mc,
+                        Items.END_CRYSTAL
+                );
 
         boolean hasObsidian =
-                HotbarManager.has(mc, Items.OBSIDIAN);
+                HotbarManager.has(
+                        mc,
+                        Items.OBSIDIAN
+                );
 
         boolean hasAnchor =
-                HotbarManager.has(mc, Items.RESPAWN_ANCHOR);
+                HotbarManager.has(
+                        mc,
+                        Items.RESPAWN_ANCHOR
+                );
 
         boolean hasGlowstone =
-                HotbarManager.has(mc, Items.GLOWSTONE);
+                HotbarManager.has(
+                        mc,
+                        Items.GLOWSTONE
+                );
 
-        for (int x = -2; x <= 2; x++) {
+        if (!config.autoCrystal
+                && !config.autoAnchor) {
 
-            for (int z = -2; z <= 2; z++) {
+            lastReason = "Both macros disabled";
 
-                if (x == 0 && z == 0) continue;
+            return null;
+        }
 
-                BlockPos pos = center.offset(x, 0, z);
+        boolean canCrystal =
+                config.autoCrystal
+                        && hasCrystal;
 
-                double reach =
-                        mc.player.blockInteractionRange();
+        boolean canAnchor =
+                config.autoAnchor
+                        && hasAnchor
+                        && hasGlowstone
+                        && mc.level.dimension()
+                        != Level.NETHER;
 
-                if (mc.player.getEyePosition()
-                        .distanceTo(Vec3.atCenterOf(pos))
-                        > reach) {
+        if (!canCrystal && !canAnchor) {
 
-                    continue;
-                }
+            if (config.autoCrystal && !hasCrystal) {
 
-                var state = mc.level.getBlockState(pos);
+                lastReason = "Missing End Crystal";
 
-                boolean existingBase =
-                        state.is(Blocks.OBSIDIAN)
-                        || state.is(Blocks.BEDROCK);
+            } else if (config.autoAnchor && !hasAnchor) {
 
-                boolean clear =
-                        state.isAir()
-                        && mc.level.getEntities(
-                                null,
-                                new AABB(pos)
-                        ).isEmpty();
+                lastReason = "Missing Respawn Anchor";
 
-                if (!existingBase && !clear) {
-                    continue;
-                }
+            } else if (config.autoAnchor
+                    && !hasGlowstone) {
 
-                if (!existingBase
-                        && !mc.level.getBlockState(pos.below())
-                        .isFaceSturdy(
-                                mc.level,
-                                pos.below(),
-                                net.minecraft.core.Direction.UP
-                        )) {
+                lastReason = "Missing Glowstone";
 
-                    continue;
-                }
+            } else if (mc.level.dimension()
+                    == Level.NETHER) {
 
-                for (boolean anchor :
-                        new boolean[]{false, true}) {
+                lastReason = "Anchor unavailable here";
 
-                    if (anchor) {
+            } else {
 
-                        if (!config.autoAnchor) continue;
+                lastReason = "Missing hotbar items";
+            }
 
-                        if (!hasAnchor || !hasGlowstone) {
-                            continue;
-                        }
+            return null;
+        }
 
-                        if (mc.level.dimension()
-                                == Level.NETHER) {
-                            continue;
-                        }
+        BlockPos center =
+                target.blockPosition();
 
-                        if (!clear) continue;
+        Placement best = null;
 
-                    } else {
+        double bestScore =
+                -Double.MAX_VALUE;
 
-                        if (!config.autoCrystal) continue;
+        int inReachCount = 0;
 
-                        if (!hasCrystal) continue;
+        int validPositionCount = 0;
 
-                        if (!existingBase && !hasObsidian) {
-                            continue;
-                        }
+        int lowDamageCount = 0;
 
-                        if (!mc.level.getBlockState(
-                                pos.above()).isAir()) {
-                            continue;
-                        }
+        int highSelfDamageCount = 0;
 
-                        AABB crystalSpace =
-                                new AABB(pos.above())
-                                        .expandTowards(0, 1, 0);
+        int lethalCount = 0;
 
-                        if (!mc.level.getEntities(
-                                null,
-                                crystalSpace
-                        ).isEmpty()) {
+        int missingBaseCount = 0;
 
-                            continue;
-                        }
+        double reach =
+                mc.player.blockInteractionRange();
+
+        Vec3 eyes =
+                mc.player.getEyePosition();
+
+        for (int y = -1; y <= 1; y++) {
+
+            for (int x = -2; x <= 2; x++) {
+
+                for (int z = -2; z <= 2; z++) {
+
+                    BlockPos pos =
+                            center.offset(x, y, z);
+
+                    Vec3 blockCenter =
+                            Vec3.atCenterOf(pos);
+
+                    if (eyes.distanceTo(blockCenter)
+                            > reach) {
+
+                        continue;
                     }
 
-                    Vec3 explosion = anchor
+                    inReachCount++;
 
-                            ? Vec3.atCenterOf(pos)
+                    var state =
+                            mc.level.getBlockState(pos);
 
-                            : new Vec3(
-                                    pos.getX() + 0.5,
-                                    pos.getY() + 1.0,
-                                    pos.getZ() + 0.5
-                            );
+                    boolean existingBase =
+                            state.is(Blocks.OBSIDIAN)
+                            || state.is(Blocks.BEDROCK);
 
-                    double enemyDamage =
-                            DamageCalculator.estimate(
-                                    mc,
-                                    target,
-                                    explosion,
-                                    anchor
-                            );
+                    boolean clear =
+                            state.isAir()
+                            && mc.level.getEntities(
+                                    null,
+                                    new AABB(pos)
+                            ).isEmpty();
 
-                    double selfDamage =
-                            DamageCalculator.estimate(
-                                    mc,
-                                    mc.player,
-                                    explosion,
-                                    anchor
-                            );
-
-                    if (config.smartDamage) {
-
-                        if (enemyDamage < config.minDamage) {
-                            continue;
-                        }
-
-                        if (selfDamage > config.maxSelfDamage) {
-                            continue;
-                        }
+                    if (!existingBase && !clear) {
+                        continue;
                     }
 
-                    if (config.antiSuicide) {
+                    boolean supported =
+                            mc.level.getBlockState(
+                                    pos.below()
+                            ).isFaceSturdy(
+                                    mc.level,
+                                    pos.below(),
+                                    Direction.UP
+                            );
+
+                    if (!existingBase && !supported) {
+                        continue;
+                    }
+
+                    for (int mode = 0;
+                         mode < 2;
+                         mode++) {
+
+                        boolean anchor = mode == 1;
+
+                        if (anchor) {
+
+                            if (!canAnchor) continue;
+
+                            if (!clear) continue;
+
+                            if (!supported) continue;
+
+                        } else {
+
+                            if (!canCrystal) continue;
+
+                            if (!existingBase
+                                    && !hasObsidian) {
+
+                                missingBaseCount++;
+
+                                continue;
+                            }
+
+                            if (!mc.level.getBlockState(
+                                    pos.above()
+                            ).isAir()) {
+
+                                continue;
+                            }
+
+                            AABB space =
+                                    new AABB(pos.above())
+                                            .expandTowards(
+                                                    0,
+                                                    1,
+                                                    0
+                                            );
+
+                            if (!mc.level.getEntities(
+                                    null,
+                                    space
+                            ).isEmpty()) {
+
+                                continue;
+                            }
+                        }
+
+                        Vec3 interactionPoint;
+
+                        if (existingBase && !anchor) {
+
+                            interactionPoint =
+                                    new Vec3(
+                                            pos.getX() + 0.5,
+                                            pos.getY() + 1.0,
+                                            pos.getZ() + 0.5
+                                    );
+
+                        } else {
+
+                            interactionPoint =
+                                    new Vec3(
+                                            pos.getX() + 0.5,
+                                            pos.getY(),
+                                            pos.getZ() + 0.5
+                                    );
+                        }
+
+                        if (eyes.distanceTo(
+                                interactionPoint
+                        ) > reach) {
+
+                            continue;
+                        }
+
+                        validPositionCount++;
+
+                        Vec3 explosion;
+
+                        if (anchor) {
+
+                            explosion =
+                                    Vec3.atCenterOf(pos);
+
+                        } else {
+
+                            explosion =
+                                    new Vec3(
+                                            pos.getX() + 0.5,
+                                            pos.getY() + 1.0,
+                                            pos.getZ() + 0.5
+                                    );
+                        }
+
+                        double enemyDamage =
+                                DamageCalculator.estimate(
+                                        mc,
+                                        target,
+                                        explosion,
+                                        anchor
+                                );
+
+                        double selfDamage =
+                                DamageCalculator.estimate(
+                                        mc,
+                                        mc.player,
+                                        explosion,
+                                        anchor
+                                );
 
                         double health =
                                 mc.player.getHealth()
-                                + mc.player.getAbsorptionAmount();
+                                + mc.player
+                                .getAbsorptionAmount();
 
-                        if (selfDamage >= health - 2.0) {
+                        if (config.antiSuicide
+                                && selfDamage
+                                >= health - 2.0) {
+
+                            lethalCount++;
+
                             continue;
                         }
-                    }
 
-                    double score = config.smartMode
+                        if (config.smartDamage) {
 
-                            ? enemyDamage - selfDamage * 0.65
+                            if (enemyDamage
+                                    < config.minDamage) {
 
-                            : -mc.player.getEyePosition()
-                                    .distanceTo(
-                                            Vec3.atCenterOf(pos)
-                                    );
+                                lowDamageCount++;
 
-                    if (score > bestScore) {
+                                continue;
+                            }
 
-                        bestScore = score;
+                            if (selfDamage
+                                    > config.maxSelfDamage) {
 
-                        best = new Placement(
-                                pos,
-                                anchor,
-                                enemyDamage
-                        );
+                                highSelfDamageCount++;
+
+                                continue;
+                            }
+                        }
+
+                        double score;
+
+                        if (config.smartMode) {
+
+                            score = enemyDamage
+                                    - selfDamage * 0.65;
+
+                        } else {
+
+                            score = -eyes.distanceTo(
+                                    blockCenter
+                            );
+                        }
+
+                        if (score > bestScore) {
+
+                            bestScore = score;
+
+                            best = new Placement(
+                                    pos,
+                                    anchor,
+                                    enemyDamage
+                            );
+                        }
                     }
                 }
             }
         }
 
-        return best;
+        if (best != null) {
+
+            lastReason = best.anchor()
+                    ? "Anchor position found"
+                    : "Crystal position found";
+
+            return best;
+        }
+
+        if (inReachCount == 0) {
+
+            lastReason = "Target outside placement reach";
+
+        } else if (validPositionCount == 0
+                && missingBaseCount > 0) {
+
+            lastReason = "Missing Obsidian";
+
+        } else if (validPositionCount == 0) {
+
+            lastReason = "No valid placement space";
+
+        } else if (highSelfDamageCount > 0) {
+
+            lastReason = "Self damage too high";
+
+        } else if (lethalCount > 0) {
+
+            lastReason = "Anti-suicide protection";
+
+        } else if (lowDamageCount > 0) {
+
+            lastReason = "Enemy damage too low";
+
+        } else {
+
+            lastReason = "No suitable position";
+        }
+
+        return null;
     }
 }
