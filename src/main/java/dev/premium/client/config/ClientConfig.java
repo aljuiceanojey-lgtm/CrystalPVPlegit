@@ -9,6 +9,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+
 import java.io.IOException;
 
 public class ClientConfig {
@@ -23,59 +24,122 @@ public class ClientConfig {
                     .getConfigDir()
                     .resolve("premiumclient.json");
 
+    // Crystal and Anchor
+
     public boolean crystalEnabled = false;
 
-    public boolean smartMode = true;
-    public boolean smartDamage = true;
-
     public boolean autoCrystal = true;
+
     public boolean autoAnchor = true;
 
     public boolean autoSwap = true;
+
     public boolean swapBack = true;
 
-    public boolean ghostBlocks = true;
+    // Totem
+
+    public boolean autoTotem = true;
+
+    public boolean autoInventory = true;
+
+    // Sword
+
+    public boolean autoSword = true;
+
+    public boolean swordSwapBack = true;
+
+    // Smart Mode
+
+    public boolean smartMode = true;
+
+    public boolean smartDamage = true;
+
     public boolean antiSuicide = true;
 
     public boolean playerOnly = true;
 
-    public double targetRange = 5.0;
-    public double minDamage = 8.0;
-    public double maxSelfDamage = 4.0;
+    // Visuals
+
+    public boolean ghostBlocks = true;
 
     public int ghostOpacity = 35;
+
+    // Damage settings
+
+    public double targetRange = 5.0;
+
+    public double minDamage = 8.0;
+
+    public double maxSelfDamage = 4.0;
 
     public static ClientConfig load() {
 
         try {
+
             if (Files.exists(FILE)) {
 
-                ClientConfig config = GSON.fromJson(
-                        Files.readString(FILE),
-                        ClientConfig.class
-                );
+                ClientConfig config =
+                        GSON.fromJson(
+                                Files.readString(FILE),
+                                ClientConfig.class
+                        );
 
                 if (config != null) {
+
+                    config.validate();
+
                     return config;
                 }
             }
+
         } catch (Exception e) {
+
             PremiumClient.LOGGER.error(
-                    "Failed to load configuration", e
+                    "Unable to load configuration",
+                    e
             );
         }
 
-        ClientConfig config = new ClientConfig();
+        ClientConfig config =
+                new ClientConfig();
+
         config.save();
 
         return config;
+    }
+
+    private void validate() {
+
+        ghostOpacity = Math.max(
+                5,
+                Math.min(80, ghostOpacity)
+        );
+
+        targetRange = Math.max(
+                1.0,
+                Math.min(10.0, targetRange)
+        );
+
+        minDamage = Math.max(
+                0.0,
+                Math.min(100.0, minDamage)
+        );
+
+        maxSelfDamage = Math.max(
+                0.0,
+                Math.min(100.0, maxSelfDamage)
+        );
     }
 
     public void save() {
 
         try {
 
-            Files.createDirectories(FILE.getParent());
+            validate();
+
+            Files.createDirectories(
+                    FILE.getParent()
+            );
 
             Files.writeString(
                     FILE,
@@ -85,7 +149,8 @@ public class ClientConfig {
         } catch (IOException e) {
 
             PremiumClient.LOGGER.error(
-                    "Failed to save configuration", e
+                    "Unable to save configuration",
+                    e
             );
         }
     }
