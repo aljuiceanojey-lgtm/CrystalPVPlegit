@@ -21,6 +21,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 
 import net.minecraft.client.KeyMapping;
+
 import net.minecraft.client.Minecraft;
 
 import net.minecraft.network.chat.Component;
@@ -30,6 +31,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.lwjgl.glfw.GLFW;
 
 import org.slf4j.Logger;
+
 import org.slf4j.LoggerFactory;
 
 public class PremiumClient implements ClientModInitializer {
@@ -44,73 +46,20 @@ public class PremiumClient implements ClientModInitializer {
 
     public static KeyMapping OPEN_MENU;
 
-    public static KeyMapping DEBUG_KEY;
-
     public static KeyMapping TOTEM_KEY;
 
     public static KeyMapping SWORD_KEY;
+
+    public static KeyMapping DEBUG_KEY;
 
     public static boolean debugMode = false;
 
     @Override
     public void onInitializeClient() {
 
-        LOGGER.info("================================");
-
-        LOGGER.info("       PREMIUM CLIENT");
-
-        LOGGER.info("          UI v2.0");
-
-        LOGGER.info("================================");
+        LOGGER.info("Starting Premium Client V3");
 
         CONFIG = ClientConfig.load();
-
-        loadCombatSettings();
-
-        OPEN_MENU = registerKey(
-                "key.premiumclient.open_menu",
-                GLFW.GLFW_KEY_RIGHT_SHIFT
-        );
-
-        TOTEM_KEY = registerKey(
-                "key.premiumclient.auto_totem",
-                GLFW.GLFW_KEY_F6
-        );
-
-        SWORD_KEY = registerKey(
-                "key.premiumclient.auto_sword",
-                GLFW.GLFW_KEY_F7
-        );
-
-        DEBUG_KEY = registerKey(
-                "key.premiumclient.debug",
-                GLFW.GLFW_KEY_F8
-        );
-
-        GhostBlockRenderer.register();
-
-        CombatAssist.register();
-
-        ClientTickEvents.END_CLIENT_TICK.register(
-                PremiumClient::onClientTick
-        );
-
-        LOGGER.info("Premium Dashboard registered");
-
-        LOGGER.info("Module configuration loaded");
-
-        LOGGER.info("Auto Totem registered");
-
-        LOGGER.info("Auto Sword registered");
-
-        LOGGER.info("Crystal Macro registered");
-
-        LOGGER.info("Anchor Macro registered");
-
-        LOGGER.info("Premium Client ready");
-    }
-
-    private static void loadCombatSettings() {
 
         CombatAssist.autoTotem =
                 CONFIG.autoTotem;
@@ -123,23 +72,44 @@ public class PremiumClient implements ClientModInitializer {
 
         CombatAssist.swordSwapBack =
                 CONFIG.swordSwapBack;
-    }
 
-    private static void saveCombatSettings() {
+        OPEN_MENU = registerKey(
 
-        CONFIG.autoTotem =
-                CombatAssist.autoTotem;
+                "key.premiumclient.open_menu",
 
-        CONFIG.autoSword =
-                CombatAssist.autoSword;
+                GLFW.GLFW_KEY_RIGHT_SHIFT
+        );
 
-        CONFIG.autoInventory =
-                CombatAssist.autoInventory;
+        TOTEM_KEY = registerKey(
 
-        CONFIG.swordSwapBack =
-                CombatAssist.swordSwapBack;
+                "key.premiumclient.auto_totem",
 
-        CONFIG.save();
+                GLFW.GLFW_KEY_F6
+        );
+
+        SWORD_KEY = registerKey(
+
+                "key.premiumclient.auto_sword",
+
+                GLFW.GLFW_KEY_F7
+        );
+
+        DEBUG_KEY = registerKey(
+
+                "key.premiumclient.debug",
+
+                GLFW.GLFW_KEY_F8
+        );
+
+        CombatAssist.register();
+
+        GhostBlockRenderer.register();
+
+        ClientTickEvents.END_CLIENT_TICK.register(
+                PremiumClient::tick
+        );
+
+        LOGGER.info("Premium Client V3 initialized");
     }
 
     private static KeyMapping registerKey(
@@ -148,20 +118,25 @@ public class PremiumClient implements ClientModInitializer {
     ) {
 
         return KeyBindingHelper.registerKeyBinding(
+
                 new KeyMapping(
+
                         name,
+
                         InputConstants.Type.KEYSYM,
+
                         key,
+
                         KeyMapping.Category.MISC
                 )
         );
     }
 
-    private static void onClientTick(
+    private static void tick(
             Minecraft mc
     ) {
 
-        handleKeybinds(mc);
+        handleKeys(mc);
 
         CombatAssist.tick(mc);
 
@@ -181,7 +156,7 @@ public class PremiumClient implements ClientModInitializer {
 
         if (debugMode) {
 
-            boolean enabled =
+            boolean previous =
                     CONFIG.crystalEnabled;
 
             try {
@@ -192,12 +167,12 @@ public class PremiumClient implements ClientModInitializer {
 
             } finally {
 
-                CONFIG.crystalEnabled = enabled;
+                CONFIG.crystalEnabled = previous;
             }
 
             ContinuousPlanner.tick(mc);
 
-            diagnosticTick(mc);
+            diagnostics(mc);
 
             return;
         }
@@ -212,16 +187,17 @@ public class PremiumClient implements ClientModInitializer {
         CrystalPvP.tick(mc);
     }
 
-    private static void handleKeybinds(
+    private static void handleKeys(
             Minecraft mc
     ) {
 
         while (OPEN_MENU.consumeClick()) {
 
-            if (mc.screen == null
-                    && mc.player != null) {
+            if (mc.player != null
+                    && mc.screen == null) {
 
                 mc.setScreen(
+
                         new PremiumMenu()
                 );
             }
@@ -229,26 +205,40 @@ public class PremiumClient implements ClientModInitializer {
 
         while (TOTEM_KEY.consumeClick()) {
 
-            CombatAssist.toggleTotem();
+            CombatAssist.autoTotem =
+                    !CombatAssist.autoTotem;
 
-            saveCombatSettings();
+            CONFIG.autoTotem =
+                    CombatAssist.autoTotem;
 
-            showToggle(
+            CONFIG.save();
+
+            message(
+
                     mc,
+
                     "Auto Totem",
+
                     CombatAssist.autoTotem
             );
         }
 
         while (SWORD_KEY.consumeClick()) {
 
-            CombatAssist.toggleSword();
+            CombatAssist.autoSword =
+                    !CombatAssist.autoSword;
 
-            saveCombatSettings();
+            CONFIG.autoSword =
+                    CombatAssist.autoSword;
 
-            showToggle(
+            CONFIG.save();
+
+            message(
+
                     mc,
+
                     "Auto Sword",
+
                     CombatAssist.autoSword
             );
         }
@@ -257,15 +247,18 @@ public class PremiumClient implements ClientModInitializer {
 
             debugMode = !debugMode;
 
-            showToggle(
+            message(
+
                     mc,
+
                     "Diagnostics",
+
                     debugMode
             );
         }
     }
 
-    private static void showToggle(
+    private static void message(
             Minecraft mc,
             String name,
             boolean enabled
@@ -276,22 +269,26 @@ public class PremiumClient implements ClientModInitializer {
             return;
         }
 
-        String state = enabled
-                ? "§aON"
-                : "§cOFF";
-
         mc.player.displayClientMessage(
+
                 Component.literal(
+
                         "§dPremium §8» §f"
+
                                 + name
+
                                 + " §8| "
-                                + state
+
+                                + (enabled
+                                ? "§aON"
+                                : "§cOFF")
                 ),
+
                 true
         );
     }
 
-    private static void diagnosticTick(
+    private static void diagnostics(
             Minecraft mc
     ) {
 
@@ -311,12 +308,13 @@ public class PremiumClient implements ClientModInitializer {
 
         if (target == null) {
 
-            showStatus(
-                    mc,
-                    "§cNo target §8| §f"
-                            + (CONFIG.playerOnly
-                            ? "Player Only"
-                            : "Mob Only")
+            mc.player.displayClientMessage(
+
+                    Component.literal(
+                            "§dPremium §8» §cNo target"
+                    ),
+
+                    true
             );
 
             return;
@@ -325,56 +323,45 @@ public class PremiumClient implements ClientModInitializer {
         SmartMode.Placement placement =
                 SmartMode.findBest(mc, target);
 
-        String targetName =
-                target.getName().getString();
+        String status;
 
         if (placement != null) {
 
             GhostBlockRenderer.draw(
+
                     mc,
+
                     placement.pos(),
+
                     placement.anchor()
             );
 
-            String type = placement.anchor()
-                    ? "§dANCHOR"
-                    : "§aCRYSTAL";
+            status = placement.anchor()
 
-            showStatus(
-                    mc,
-                    "§f"
-                            + targetName
-                            + " §8| "
-                            + type
-                            + " §8| §aREADY"
-            );
+                    ? "§dAnchor ready"
+
+                    : "§aCrystal ready";
 
         } else {
 
-            showStatus(
-                    mc,
-                    "§f"
-                            + targetName
-                            + " §8| §e"
-                            + SmartMode.getLastReason()
-            );
-        }
-    }
-
-    private static void showStatus(
-            Minecraft mc,
-            String message
-    ) {
-
-        if (mc.player == null) {
-
-            return;
+            status = "§e"
+                    + SmartMode.getLastReason();
         }
 
         mc.player.displayClientMessage(
+
                 Component.literal(
-                        "§dPremium §8» " + message
+
+                        "§dPremium §8» §f"
+
+                                + target.getName()
+                                .getString()
+
+                                + " §8| "
+
+                                + status
                 ),
+
                 true
         );
     }
