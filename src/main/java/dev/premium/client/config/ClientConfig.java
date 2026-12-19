@@ -3,8 +3,6 @@ package dev.premium.client.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import dev.premium.client.PremiumClient;
-
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
@@ -24,7 +22,7 @@ public class ClientConfig {
                     .getConfigDir()
                     .resolve("premiumclient.json");
 
-    // Crystal and Anchor
+    // Combat modules
 
     public boolean crystalEnabled = false;
 
@@ -32,23 +30,21 @@ public class ClientConfig {
 
     public boolean autoAnchor = true;
 
+    public boolean autoTotem = true;
+
+    public boolean autoSword = true;
+
+    // Inventory settings
+
+    public boolean autoInventory = true;
+
     public boolean autoSwap = true;
 
     public boolean swapBack = true;
 
-    // Totem
-
-    public boolean autoTotem = true;
-
-    public boolean autoInventory = true;
-
-    // Sword
-
-    public boolean autoSword = true;
-
     public boolean swordSwapBack = true;
 
-    // Smart Mode
+    // Smart settings
 
     public boolean smartMode = true;
 
@@ -58,7 +54,7 @@ public class ClientConfig {
 
     public boolean playerOnly = true;
 
-    // Visuals
+    // Visual settings
 
     public boolean ghostBlocks = true;
 
@@ -74,30 +70,32 @@ public class ClientConfig {
 
     public static ClientConfig load() {
 
-        try {
+        if (Files.exists(FILE)) {
 
-            if (Files.exists(FILE)) {
+            try {
+
+                String json =
+                        Files.readString(FILE);
 
                 ClientConfig config =
                         GSON.fromJson(
-                                Files.readString(FILE),
+                                json,
                                 ClientConfig.class
                         );
 
                 if (config != null) {
 
-                    config.validate();
-
                     return config;
                 }
+
+            } catch (Exception exception) {
+
+                System.err.println(
+                        "[Premium] Configuration load failed"
+                );
+
+                exception.printStackTrace();
             }
-
-        } catch (Exception e) {
-
-            PremiumClient.LOGGER.error(
-                    "Unable to load configuration",
-                    e
-            );
         }
 
         ClientConfig config =
@@ -108,34 +106,9 @@ public class ClientConfig {
         return config;
     }
 
-    private void validate() {
-
-        ghostOpacity = Math.max(
-                5,
-                Math.min(80, ghostOpacity)
-        );
-
-        targetRange = Math.max(
-                1.0,
-                Math.min(10.0, targetRange)
-        );
-
-        minDamage = Math.max(
-                0.0,
-                Math.min(100.0, minDamage)
-        );
-
-        maxSelfDamage = Math.max(
-                0.0,
-                Math.min(100.0, maxSelfDamage)
-        );
-    }
-
     public void save() {
 
         try {
-
-            validate();
 
             Files.createDirectories(
                     FILE.getParent()
@@ -146,12 +119,13 @@ public class ClientConfig {
                     GSON.toJson(this)
             );
 
-        } catch (IOException e) {
+        } catch (IOException exception) {
 
-            PremiumClient.LOGGER.error(
-                    "Unable to save configuration",
-                    e
+            System.err.println(
+                    "[Premium] Configuration save failed"
             );
+
+            exception.printStackTrace();
         }
     }
 }
