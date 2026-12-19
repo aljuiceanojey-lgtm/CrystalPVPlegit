@@ -3,15 +3,20 @@ package dev.premium.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.premium.client.config.ClientConfig;
+
 import dev.premium.client.gui.PremiumMenu;
+
 import dev.premium.client.modules.CrystalPvP;
+import dev.premium.client.modules.ContinuousPlanner;
 import dev.premium.client.modules.SmartMode;
 import dev.premium.client.modules.TargetManager;
+
 import dev.premium.client.render.GhostBlockRenderer;
 
 import net.fabricmc.api.ClientModInitializer;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 
 import net.minecraft.client.KeyMapping;
@@ -36,6 +41,7 @@ public class PremiumClient implements ClientModInitializer {
     public static ClientConfig CONFIG;
 
     public static KeyMapping OPEN_MENU;
+
     public static KeyMapping DEBUG_KEY;
 
     public static boolean debugMode = false;
@@ -45,7 +51,9 @@ public class PremiumClient implements ClientModInitializer {
 
         LOGGER.info("================================");
 
-        LOGGER.info("    PREMIUM CLIENT v1.1.1");
+        LOGGER.info("       PREMIUM CLIENT");
+
+        LOGGER.info("          v1.2.0");
 
         LOGGER.info("================================");
 
@@ -69,15 +77,21 @@ public class PremiumClient implements ClientModInitializer {
                 )
         );
 
+        GhostBlockRenderer.register();
+
         ClientTickEvents.END_CLIENT_TICK.register(
                 PremiumClient::onClientTick
         );
 
-        LOGGER.info("Premium Menu registered");
+        LOGGER.info("Premium Menu loaded");
 
-        LOGGER.info("CrystalPvP tick registered");
+        LOGGER.info("Ghost ESP loaded");
 
-        LOGGER.info("Diagnostic mode registered");
+        LOGGER.info("Continuous Planner loaded");
+
+        LOGGER.info("Smart Mode loaded");
+
+        LOGGER.info("CrystalPvP loaded");
 
         LOGGER.info("Premium Client ready");
     }
@@ -89,7 +103,9 @@ public class PremiumClient implements ClientModInitializer {
             if (mc.screen == null
                     && mc.player != null) {
 
-                mc.setScreen(new PremiumMenu());
+                mc.setScreen(
+                        new PremiumMenu()
+                );
             }
         }
 
@@ -108,17 +124,23 @@ public class PremiumClient implements ClientModInitializer {
                         true
                 );
             }
+        }
 
-            LOGGER.info(
-                    "Diagnostic mode: {}",
-                    debugMode
-            );
+        GhostBlockRenderer.tick();
+
+        if (mc.player == null
+                || mc.level == null
+                || mc.screen != null
+                || !CONFIG.crystalEnabled) {
+
+            ContinuousPlanner.reset();
+
+            CrystalPvP.tick(mc);
+
+            return;
         }
 
         if (debugMode) {
-
-            // Reset any running combo without changing
-            // the user's saved configuration.
 
             boolean enabled = CONFIG.crystalEnabled;
 
@@ -133,36 +155,29 @@ public class PremiumClient implements ClientModInitializer {
                 CONFIG.crystalEnabled = enabled;
             }
 
+            ContinuousPlanner.tick(mc);
+
             diagnosticTick(mc);
 
             return;
         }
 
-        // Normal combat module.
+        ContinuousPlanner.tick(mc);
 
         CrystalPvP.tick(mc);
     }
 
-    private static void diagnosticTick(Minecraft mc) {
+    private static void diagnosticTick(
+            Minecraft mc
+    ) {
 
         if (mc.player == null
-                || mc.level == null
-                || mc.screen != null) {
+                || mc.level == null) {
 
             return;
         }
 
         if (mc.player.tickCount % 5 != 0) {
-            return;
-        }
-
-        if (!CONFIG.crystalEnabled) {
-
-            showStatus(
-                    mc,
-                    "§cCrystalPVP Legit is disabled"
-            );
-
             return;
         }
 
@@ -173,12 +188,10 @@ public class PremiumClient implements ClientModInitializer {
 
             showStatus(
                     mc,
-                    "§cNo target | "
+                    "§cNo target §8| §f"
                             + (CONFIG.playerOnly
                             ? "Player Only"
                             : "Mob Only")
-                            + " | Range: "
-                            + CONFIG.targetRange
             );
 
             return;
@@ -190,36 +203,37 @@ public class PremiumClient implements ClientModInitializer {
         String targetName =
                 target.getName().getString();
 
-        if (placement == null) {
+        if (placement != null) {
+
+            GhostBlockRenderer.draw(
+                    mc,
+                    placement.pos(),
+                    placement.anchor()
+            );
+
+            String type = placement.anchor()
+                    ? "§dANCHOR"
+                    : "§aCRYSTAL";
 
             showStatus(
                     mc,
-                    "§a" + targetName
+                    "§f"
+                            + targetName
+                            + " §8| "
+                            + type
+                            + " §8| §aREADY"
+            );
+
+        } else {
+
+            showStatus(
+                    mc,
+                    "§f"
+                            + targetName
                             + " §8| §e"
                             + SmartMode.getLastReason()
             );
-
-            return;
         }
-
-        GhostBlockRenderer.draw(
-                mc,
-                placement.pos(),
-                placement.anchor()
-        );
-
-        String type = placement.anchor()
-                ? "§dANCHOR"
-                : "§aCRYSTAL";
-
-        showStatus(
-                mc,
-                "§aTarget: "
-                        + targetName
-                        + " §8| "
-                        + type
-                        + " §8| §fPreview ready"
-        );
     }
 
     private static void showStatus(
