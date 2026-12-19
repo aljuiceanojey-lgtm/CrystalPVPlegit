@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.premium.client.config.ClientConfig;
 import dev.premium.client.gui.PremiumMenu;
+import dev.premium.client.modules.CrystalPvP;
 
 import net.fabricmc.api.ClientModInitializer;
 
@@ -31,7 +32,7 @@ public class PremiumClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
 
-        LOGGER.info("Loading Premium Client...");
+        LOGGER.info("Loading Premium Client v1.1.0");
 
         CONFIG = ClientConfig.load();
 
@@ -56,8 +57,16 @@ public class PremiumClient implements ClientModInitializer {
                     );
                 }
             }
+
+            CrystalPvP.tick(client);
+
         });
 
+        LOGGER.info("Premium Menu loaded");
+        LOGGER.info("Target Manager loaded");
+        LOGGER.info("Smart Mode loaded");
+        LOGGER.info("Ghost Block Renderer loaded");
+        LOGGER.info("CrystalPvP loaded");
         LOGGER.info("Premium Client initialized!");
     }
 }
