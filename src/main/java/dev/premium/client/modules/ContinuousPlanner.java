@@ -1,6 +1,7 @@
 package dev.premium.client.modules;
 
 import dev.premium.client.PremiumClient;
+
 import dev.premium.client.render.GhostBlockRenderer;
 
 import net.minecraft.client.Minecraft;
@@ -10,9 +11,12 @@ import net.minecraft.core.Direction;
 
 import net.minecraft.world.entity.LivingEntity;
 
+import net.minecraft.world.level.ClipContext;
+
 import net.minecraft.world.level.block.Blocks;
 
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class ContinuousPlanner {
@@ -67,6 +71,8 @@ public class ContinuousPlanner {
             searchDelay = 0;
 
             GhostBlockRenderer.clear();
+
+            SmartMode.reset();
         }
 
         if (GhostBlockRenderer.hasReadyPreview()) {
@@ -90,12 +96,10 @@ public class ContinuousPlanner {
             return;
         }
 
-        searchDelay = 4;
+        searchDelay = 5;
 
-        waitingPosition = findWaitingPosition(
-                mc,
-                target
-        );
+        waitingPosition =
+                findWaitingPosition(mc, target);
 
         if (waitingPosition != null) {
 
@@ -107,7 +111,7 @@ public class ContinuousPlanner {
 
         } else {
 
-            status = "Waiting for placement space";
+            status = "Searching";
         }
     }
 
@@ -122,22 +126,29 @@ public class ContinuousPlanner {
             return null;
         }
 
-        BlockPos center = target.blockPosition();
+        BlockPos center =
+                target.blockPosition();
 
-        Vec3 eyes = mc.player.getEyePosition();
+        Vec3 eyes =
+                mc.player.getEyePosition();
 
-        BlockPos best = null;
-
-        double bestScore = -Double.MAX_VALUE;
+        Vec3 look =
+                mc.player.getViewVector(1.0F)
+                        .normalize();
 
         double reach =
                 mc.player.blockInteractionRange();
 
-        for (int y = -1; y <= 1; y++) {
+        BlockPos best = null;
 
-            for (int x = -2; x <= 2; x++) {
+        double bestScore =
+                -Double.MAX_VALUE;
 
-                for (int z = -2; z <= 2; z++) {
+        for (int y = -4; y <= 1; y++) {
+
+            for (int x = -3; x <= 3; x++) {
+
+                for (int z = -3; z <= 3; z++) {
 
                     BlockPos pos =
                             center.offset(x, y, z);
@@ -145,9 +156,10 @@ public class ContinuousPlanner {
                     Vec3 middle =
                             Vec3.atCenterOf(pos);
 
-                    if (eyes.distanceTo(middle)
-                            > reach) {
+                    double distance =
+                            eyes.distanceTo(middle);
 
+                    if (distance > reach) {
                         continue;
                     }
 
@@ -172,7 +184,8 @@ public class ContinuousPlanner {
                             continue;
                         }
 
-                        BlockPos below = pos.below();
+                        BlockPos below =
+                                pos.below();
 
                         if (!mc.level.getBlockState(
                                 below
@@ -193,22 +206,55 @@ public class ContinuousPlanner {
                         continue;
                     }
 
+                    var hit = mc.level.clip(
+                            new ClipContext(
+                                    eyes,
+                                    middle,
+                                    ClipContext.Block.COLLIDER,
+                                    ClipContext.Fluid.NONE,
+                                    mc.player
+                            )
+                    );
+
+                    if (hit.getType()
+                            != HitResult.Type.MISS
+                            && !hit.getBlockPos()
+                            .equals(pos)) {
+
+                        continue;
+                    }
+
+                    Vec3 direction =
+                            middle.subtract(eyes)
+                                    .normalize();
+
+                    double alignment =
+                            look.dot(direction);
+
                     double enemyDistance =
                             middle.distanceTo(
                                     target.position()
                             );
 
-                    double playerDistance =
-                            middle.distanceTo(
-                                    mc.player.position()
-                            );
-
                     double score =
                             -enemyDistance
-                            + playerDistance * 0.25;
+                            + alignment * 2.0
+                            - distance * 0.15;
 
                     if (existingBase) {
+
+                        score += 1.0;
+                    }
+
+                    if (y < 0) {
+
                         score += 0.5;
+                    }
+
+                    if (waitingPosition != null
+                            && waitingPosition.equals(pos)) {
+
+                        score += 1.0;
                     }
 
                     if (score > bestScore) {
@@ -240,5 +286,7 @@ public class ContinuousPlanner {
         status = "Idle";
 
         GhostBlockRenderer.clear();
+
+        SmartMode.reset();
     }
 }
