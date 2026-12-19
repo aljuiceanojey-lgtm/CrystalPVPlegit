@@ -11,17 +11,32 @@ import net.minecraft.world.entity.LivingEntity;
 
 import net.minecraft.world.item.Items;
 
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 
 import net.minecraft.world.level.block.Blocks;
 
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class SmartMode {
 
+    private static final int SEARCH_RADIUS = 3;
+
+    private static final int SEARCH_DEPTH = 4;
+
+    private static final int SEARCH_HEIGHT = 1;
+
     private static String lastReason =
             "Waiting for target";
+
+    private static BlockPos lastPosition;
+
+    private static boolean lastAnchor = false;
+
+    private static int lastTargetId = -1;
 
     public record Placement(
             BlockPos pos,
@@ -34,24 +49,37 @@ public class SmartMode {
         return lastReason;
     }
 
+    public static void reset() {
+
+        lastPosition = null;
+
+        lastTargetId = -1;
+
+        lastAnchor = false;
+
+        lastReason = "Waiting for target";
+    }
+
     public static Placement findBest(
             Minecraft mc,
             LivingEntity target
     ) {
 
         if (mc.player == null
-                || mc.level == null) {
+                || mc.level == null
+                || target == null
+                || !target.isAlive()) {
 
-            lastReason = "World not loaded";
+            reset();
 
             return null;
         }
 
-        if (target == null || !target.isAlive()) {
+        if (lastTargetId != target.getId()) {
 
-            lastReason = "No valid target";
+            lastPosition = null;
 
-            return null;
+            lastTargetId = target.getId();
         }
 
         var config = PremiumClient.CONFIG;
@@ -80,17 +108,8 @@ public class SmartMode {
                         Items.GLOWSTONE
                 );
 
-        if (!config.autoCrystal
-                && !config.autoAnchor) {
-
-            lastReason = "Both macros disabled";
-
-            return null;
-        }
-
         boolean canCrystal =
-                config.autoCrystal
-                        && hasCrystal;
+                config.autoCrystal && hasCrystal;
 
         boolean canAnchor =
                 config.autoAnchor
@@ -101,28 +120,10 @@ public class SmartMode {
 
         if (!canCrystal && !canAnchor) {
 
-            if (config.autoCrystal && !hasCrystal) {
+            lastReason =
+                    "Check macros and hotbar items";
 
-                lastReason = "Missing End Crystal";
-
-            } else if (config.autoAnchor && !hasAnchor) {
-
-                lastReason = "Missing Respawn Anchor";
-
-            } else if (config.autoAnchor
-                    && !hasGlowstone) {
-
-                lastReason = "Missing Glowstone";
-
-            } else if (mc.level.dimension()
-                    == Level.NETHER) {
-
-                lastReason = "Anchor unavailable here";
-
-            } else {
-
-                lastReason = "Missing hotbar items";
-            }
+            lastPosition = null;
 
             return null;
         }
@@ -130,48 +131,59 @@ public class SmartMode {
         BlockPos center =
                 target.blockPosition();
 
+        Vec3 eyes =
+                mc.player.getEyePosition();
+
+        Vec3 look =
+                mc.player.getViewVector(1.0F)
+                        .normalize();
+
+        double reach =
+                mc.player.blockInteractionRange();
+
+        double health =
+                mc.player.getHealth()
+                + mc.player.getAbsorptionAmount();
+
         Placement best = null;
 
         double bestScore =
                 -Double.MAX_VALUE;
 
-        int inReachCount = 0;
+        int suitablePositions = 0;
 
-        int validPositionCount = 0;
+        int blockedPositions = 0;
 
-        int lowDamageCount = 0;
+        int unsafePositions = 0;
 
-        int highSelfDamageCount = 0;
+        int lowDamagePositions = 0;
 
-        int lethalCount = 0;
+        int missingBasePositions = 0;
 
-        int missingBaseCount = 0;
+        for (int y = -SEARCH_DEPTH;
+             y <= SEARCH_HEIGHT;
+             y++) {
 
-        double reach =
-                mc.player.blockInteractionRange();
+            for (int x = -SEARCH_RADIUS;
+                 x <= SEARCH_RADIUS;
+                 x++) {
 
-        Vec3 eyes =
-                mc.player.getEyePosition();
-
-        for (int y = -1; y <= 1; y++) {
-
-            for (int x = -2; x <= 2; x++) {
-
-                for (int z = -2; z <= 2; z++) {
+                for (int z = -SEARCH_RADIUS;
+                     z <= SEARCH_RADIUS;
+                     z++) {
 
                     BlockPos pos =
                             center.offset(x, y, z);
 
-                    Vec3 blockCenter =
+                    Vec3 middle =
                             Vec3.atCenterOf(pos);
 
-                    if (eyes.distanceTo(blockCenter)
-                            > reach) {
+                    double distance =
+                            eyes.distanceTo(middle);
 
+                    if (distance > reach + 0.5) {
                         continue;
                     }
-
-                    inReachCount++;
 
                     var state =
                             mc.level.getBlockState(pos);
@@ -180,14 +192,10 @@ public class SmartMode {
                             state.is(Blocks.OBSIDIAN)
                             || state.is(Blocks.BEDROCK);
 
-                    boolean clear =
-                            state.isAir()
-                            && mc.level.getEntities(
-                                    null,
-                                    new AABB(pos)
-                            ).isEmpty();
+                    boolean empty =
+                            state.isAir();
 
-                    if (!existingBase && !clear) {
+                    if (!existingBase && !empty) {
                         continue;
                     }
 
@@ -204,28 +212,114 @@ public class SmartMode {
                         continue;
                     }
 
-                    for (int mode = 0;
-                         mode < 2;
-                         mode++) {
+                    if (!existingBase) {
 
-                        boolean anchor = mode == 1;
+                        if (!mc.level.getEntities(
+                                null,
+                                new AABB(pos)
+                        ).isEmpty()) {
+
+                            continue;
+                        }
+                    }
+
+                    Vec3 topPoint =
+                            new Vec3(
+                                    pos.getX() + 0.5,
+                                    pos.getY() + 1.0,
+                                    pos.getZ() + 0.5
+                            );
+
+                    Vec3 placementPoint =
+                            new Vec3(
+                                    pos.getX() + 0.5,
+                                    pos.getY(),
+                                    pos.getZ() + 0.5
+                            );
+
+                    if (eyes.distanceTo(topPoint)
+                            > reach) {
+
+                        continue;
+                    }
+
+                    if (!existingBase
+                            && eyes.distanceTo(
+                            placementPoint
+                    ) > reach) {
+
+                        continue;
+                    }
+
+                    BlockPos clickedBlock =
+                            existingBase
+                                    ? pos
+                                    : pos.below();
+
+                    Vec3 clickedPoint =
+                            existingBase
+                                    ? topPoint
+                                    : placementPoint;
+
+                    if (!canSee(
+                            mc,
+                            clickedPoint,
+                            clickedBlock
+                    )) {
+
+                        blockedPositions++;
+
+                        continue;
+                    }
+
+                    boolean hole =
+                            isHole(mc, pos, center);
+
+                    boolean lowerPosition =
+                            pos.getY() < center.getY();
+
+                    Vec3 direction =
+                            middle.subtract(eyes)
+                                    .normalize();
+
+                    double alignment =
+                            look.dot(direction);
+
+                    alignment = Math.max(
+                            -1.0,
+                            Math.min(1.0, alignment)
+                    );
+
+                    boolean alreadyAiming =
+                            aimingNear(mc, pos);
+
+                    for (int type = 0;
+                         type < 2;
+                         type++) {
+
+                        boolean anchor =
+                                type == 1;
 
                         if (anchor) {
 
-                            if (!canAnchor) continue;
+                            if (!canAnchor) {
+                                continue;
+                            }
 
-                            if (!clear) continue;
-
-                            if (!supported) continue;
+                            if (!empty || !supported) {
+                                continue;
+                            }
 
                         } else {
 
-                            if (!canCrystal) continue;
+                            if (!canCrystal) {
+                                continue;
+                            }
 
                             if (!existingBase
                                     && !hasObsidian) {
 
-                                missingBaseCount++;
+                                missingBasePositions++;
 
                                 continue;
                             }
@@ -237,7 +331,7 @@ public class SmartMode {
                                 continue;
                             }
 
-                            AABB space =
+                            AABB crystalSpace =
                                     new AABB(pos.above())
                                             .expandTowards(
                                                     0,
@@ -247,59 +341,19 @@ public class SmartMode {
 
                             if (!mc.level.getEntities(
                                     null,
-                                    space
+                                    crystalSpace
                             ).isEmpty()) {
 
                                 continue;
                             }
                         }
 
-                        Vec3 interactionPoint;
+                        suitablePositions++;
 
-                        if (existingBase && !anchor) {
-
-                            interactionPoint =
-                                    new Vec3(
-                                            pos.getX() + 0.5,
-                                            pos.getY() + 1.0,
-                                            pos.getZ() + 0.5
-                                    );
-
-                        } else {
-
-                            interactionPoint =
-                                    new Vec3(
-                                            pos.getX() + 0.5,
-                                            pos.getY(),
-                                            pos.getZ() + 0.5
-                                    );
-                        }
-
-                        if (eyes.distanceTo(
-                                interactionPoint
-                        ) > reach) {
-
-                            continue;
-                        }
-
-                        validPositionCount++;
-
-                        Vec3 explosion;
-
-                        if (anchor) {
-
-                            explosion =
-                                    Vec3.atCenterOf(pos);
-
-                        } else {
-
-                            explosion =
-                                    new Vec3(
-                                            pos.getX() + 0.5,
-                                            pos.getY() + 1.0,
-                                            pos.getZ() + 0.5
-                                    );
-                        }
+                        Vec3 explosion =
+                                anchor
+                                        ? middle
+                                        : topPoint;
 
                         double enemyDamage =
                                 DamageCalculator.estimate(
@@ -317,16 +371,11 @@ public class SmartMode {
                                         anchor
                                 );
 
-                        double health =
-                                mc.player.getHealth()
-                                + mc.player
-                                .getAbsorptionAmount();
-
                         if (config.antiSuicide
                                 && selfDamage
                                 >= health - 2.0) {
 
-                            lethalCount++;
+                            unsafePositions++;
 
                             continue;
                         }
@@ -336,7 +385,7 @@ public class SmartMode {
                             if (enemyDamage
                                     < config.minDamage) {
 
-                                lowDamageCount++;
+                                lowDamagePositions++;
 
                                 continue;
                             }
@@ -344,7 +393,7 @@ public class SmartMode {
                             if (selfDamage
                                     > config.maxSelfDamage) {
 
-                                highSelfDamageCount++;
+                                unsafePositions++;
 
                                 continue;
                             }
@@ -354,14 +403,61 @@ public class SmartMode {
 
                         if (config.smartMode) {
 
-                            score = enemyDamage
-                                    - selfDamage * 0.65;
+                            score =
+                                    enemyDamage
+                                    - selfDamage * 0.70;
+
+                            // Prefer positions close
+                            // to the crosshair.
+
+                            score +=
+                                    (alignment + 1.0)
+                                            * 1.5;
+
+                            if (alreadyAiming) {
+
+                                score += 3.5;
+                            }
+
+                            // Prefer an existing base.
+
+                            if (existingBase
+                                    && !anchor) {
+
+                                score += 2.0;
+                            }
+
+                            // Prefer suitable holes.
+
+                            if (hole && !anchor) {
+
+                                score += 1.5;
+                            }
+
+                            if (lowerPosition) {
+
+                                score += 0.5;
+                            }
+
+                            // Avoid unnecessarily
+                            // distant placements.
+
+                            score -= distance * 0.20;
+
+                            // Reduce position flicker.
+
+                            if (lastPosition != null
+                                    && lastPosition.equals(pos)
+                                    && lastAnchor == anchor) {
+
+                                score += 2.0;
+                            }
 
                         } else {
 
-                            score = -eyes.distanceTo(
-                                    blockCenter
-                            );
+                            score =
+                                    alignment * 4.0
+                                    - distance;
                         }
 
                         if (score > bestScore) {
@@ -369,7 +465,7 @@ public class SmartMode {
                             bestScore = score;
 
                             best = new Placement(
-                                    pos,
+                                    pos.immutable(),
                                     anchor,
                                     enemyDamage
                             );
@@ -381,43 +477,160 @@ public class SmartMode {
 
         if (best != null) {
 
-            lastReason = best.anchor()
-                    ? "Anchor position found"
-                    : "Crystal position found";
+            lastPosition = best.pos();
+
+            lastAnchor = best.anchor();
+
+            if (best.anchor()) {
+
+                lastReason = "Anchor ready";
+
+            } else if (isHole(
+                    mc,
+                    best.pos(),
+                    center
+            )) {
+
+                lastReason = "Hole crystal ready";
+
+            } else {
+
+                lastReason = "Crystal ready";
+            }
 
             return best;
         }
 
-        if (inReachCount == 0) {
+        lastPosition = null;
 
-            lastReason = "Target outside placement reach";
+        if (unsafePositions > 0) {
 
-        } else if (validPositionCount == 0
-                && missingBaseCount > 0) {
+            lastReason = "Self damage protection";
 
-            lastReason = "Missing Obsidian";
-
-        } else if (validPositionCount == 0) {
-
-            lastReason = "No valid placement space";
-
-        } else if (highSelfDamageCount > 0) {
-
-            lastReason = "Self damage too high";
-
-        } else if (lethalCount > 0) {
-
-            lastReason = "Anti-suicide protection";
-
-        } else if (lowDamageCount > 0) {
+        } else if (lowDamagePositions > 0) {
 
             lastReason = "Enemy damage too low";
 
+        } else if (missingBasePositions > 0
+                && suitablePositions == 0) {
+
+            lastReason = "Missing obsidian";
+
+        } else if (blockedPositions > 0
+                && suitablePositions == 0) {
+
+            lastReason = "Placement obstructed";
+
         } else {
 
-            lastReason = "No suitable position";
+            lastReason = "Searching for suitable position";
         }
 
         return null;
+    }
+
+    private static boolean canSee(
+            Minecraft mc,
+            Vec3 point,
+            BlockPos expectedBlock
+    ) {
+
+        if (mc.player == null
+                || mc.level == null) {
+
+            return false;
+        }
+
+        Vec3 eyes =
+                mc.player.getEyePosition();
+
+        BlockHitResult hit =
+                mc.level.clip(
+                        new ClipContext(
+                                eyes,
+                                point,
+                                ClipContext.Block.COLLIDER,
+                                ClipContext.Fluid.NONE,
+                                mc.player
+                        )
+                );
+
+        return hit.getType() == HitResult.Type.MISS
+                || hit.getBlockPos().equals(
+                expectedBlock
+        );
+    }
+
+    private static boolean aimingNear(
+            Minecraft mc,
+            BlockPos pos
+    ) {
+
+        if (mc.player == null) {
+            return false;
+        }
+
+        Vec3 start =
+                mc.player.getEyePosition();
+
+        Vec3 end =
+                start.add(
+                        mc.player
+                                .getViewVector(1.0F)
+                                .scale(
+                                        mc.player
+                                                .blockInteractionRange()
+                                )
+                );
+
+        return new AABB(pos)
+                .inflate(0.18)
+                .clip(start, end)
+                .isPresent();
+    }
+
+    private static boolean isHole(
+            Minecraft mc,
+            BlockPos pos,
+            BlockPos targetPos
+    ) {
+
+        if (mc.level == null) {
+            return false;
+        }
+
+        if (pos.getY() >= targetPos.getY()) {
+            return false;
+        }
+
+        int walls = 0;
+
+        Direction[] directions = {
+
+                Direction.NORTH,
+                Direction.SOUTH,
+                Direction.EAST,
+                Direction.WEST
+        };
+
+        for (Direction direction : directions) {
+
+            BlockPos neighbor =
+                    pos.relative(direction);
+
+            var state =
+                    mc.level.getBlockState(neighbor);
+
+            if (state.isFaceSturdy(
+                    mc.level,
+                    neighbor,
+                    direction.getOpposite()
+            )) {
+
+                walls++;
+            }
+        }
+
+        return walls >= 2;
     }
 }
