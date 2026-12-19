@@ -6,8 +6,9 @@ import dev.premium.client.config.ClientConfig;
 
 import dev.premium.client.gui.PremiumMenu;
 
-import dev.premium.client.modules.CrystalPvP;
+import dev.premium.client.modules.CombatAssist;
 import dev.premium.client.modules.ContinuousPlanner;
+import dev.premium.client.modules.CrystalPvP;
 import dev.premium.client.modules.SmartMode;
 import dev.premium.client.modules.TargetManager;
 
@@ -33,7 +34,8 @@ import org.slf4j.LoggerFactory;
 
 public class PremiumClient implements ClientModInitializer {
 
-    public static final String MOD_ID = "premiumclient";
+    public static final String MOD_ID =
+            "premiumclient";
 
     public static final Logger LOGGER =
             LoggerFactory.getLogger(MOD_ID);
@@ -44,6 +46,10 @@ public class PremiumClient implements ClientModInitializer {
 
     public static KeyMapping DEBUG_KEY;
 
+    public static KeyMapping TOTEM_KEY;
+
+    public static KeyMapping SWORD_KEY;
+
     public static boolean debugMode = false;
 
     @Override
@@ -53,78 +59,111 @@ public class PremiumClient implements ClientModInitializer {
 
         LOGGER.info("       PREMIUM CLIENT");
 
-        LOGGER.info("          v1.2.0");
+        LOGGER.info("          UI v2.0");
 
         LOGGER.info("================================");
 
         CONFIG = ClientConfig.load();
 
-        OPEN_MENU = KeyBindingHelper.registerKeyBinding(
-                new KeyMapping(
-                        "key.premiumclient.open_menu",
-                        InputConstants.Type.KEYSYM,
-                        GLFW.GLFW_KEY_RIGHT_SHIFT,
-                        KeyMapping.Category.MISC
-                )
+        loadCombatSettings();
+
+        OPEN_MENU = registerKey(
+                "key.premiumclient.open_menu",
+                GLFW.GLFW_KEY_RIGHT_SHIFT
         );
 
-        DEBUG_KEY = KeyBindingHelper.registerKeyBinding(
-                new KeyMapping(
-                        "key.premiumclient.debug",
-                        InputConstants.Type.KEYSYM,
-                        GLFW.GLFW_KEY_F8,
-                        KeyMapping.Category.MISC
-                )
+        TOTEM_KEY = registerKey(
+                "key.premiumclient.auto_totem",
+                GLFW.GLFW_KEY_F6
+        );
+
+        SWORD_KEY = registerKey(
+                "key.premiumclient.auto_sword",
+                GLFW.GLFW_KEY_F7
+        );
+
+        DEBUG_KEY = registerKey(
+                "key.premiumclient.debug",
+                GLFW.GLFW_KEY_F8
         );
 
         GhostBlockRenderer.register();
+
+        CombatAssist.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 PremiumClient::onClientTick
         );
 
-        LOGGER.info("Premium Menu loaded");
+        LOGGER.info("Premium Dashboard registered");
 
-        LOGGER.info("Ghost ESP loaded");
+        LOGGER.info("Module configuration loaded");
 
-        LOGGER.info("Continuous Planner loaded");
+        LOGGER.info("Auto Totem registered");
 
-        LOGGER.info("Smart Mode loaded");
+        LOGGER.info("Auto Sword registered");
 
-        LOGGER.info("CrystalPvP loaded");
+        LOGGER.info("Crystal Macro registered");
+
+        LOGGER.info("Anchor Macro registered");
 
         LOGGER.info("Premium Client ready");
     }
 
-    private static void onClientTick(Minecraft mc) {
+    private static void loadCombatSettings() {
 
-        while (OPEN_MENU.consumeClick()) {
+        CombatAssist.autoTotem =
+                CONFIG.autoTotem;
 
-            if (mc.screen == null
-                    && mc.player != null) {
+        CombatAssist.autoSword =
+                CONFIG.autoSword;
 
-                mc.setScreen(
-                        new PremiumMenu()
-                );
-            }
-        }
+        CombatAssist.autoInventory =
+                CONFIG.autoInventory;
 
-        while (DEBUG_KEY.consumeClick()) {
+        CombatAssist.swordSwapBack =
+                CONFIG.swordSwapBack;
+    }
 
-            debugMode = !debugMode;
+    private static void saveCombatSettings() {
 
-            if (mc.player != null) {
+        CONFIG.autoTotem =
+                CombatAssist.autoTotem;
 
-                mc.player.displayClientMessage(
-                        Component.literal(
-                                debugMode
-                                        ? "§dPremium §8| §aDiagnostics ON"
-                                        : "§dPremium §8| §cDiagnostics OFF"
-                        ),
-                        true
-                );
-            }
-        }
+        CONFIG.autoSword =
+                CombatAssist.autoSword;
+
+        CONFIG.autoInventory =
+                CombatAssist.autoInventory;
+
+        CONFIG.swordSwapBack =
+                CombatAssist.swordSwapBack;
+
+        CONFIG.save();
+    }
+
+    private static KeyMapping registerKey(
+            String name,
+            int key
+    ) {
+
+        return KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(
+                        name,
+                        InputConstants.Type.KEYSYM,
+                        key,
+                        KeyMapping.Category.MISC
+                )
+        );
+    }
+
+    private static void onClientTick(
+            Minecraft mc
+    ) {
+
+        handleKeybinds(mc);
+
+        CombatAssist.tick(mc);
 
         GhostBlockRenderer.tick();
 
@@ -142,7 +181,8 @@ public class PremiumClient implements ClientModInitializer {
 
         if (debugMode) {
 
-            boolean enabled = CONFIG.crystalEnabled;
+            boolean enabled =
+                    CONFIG.crystalEnabled;
 
             try {
 
@@ -162,9 +202,93 @@ public class PremiumClient implements ClientModInitializer {
             return;
         }
 
+        if (CombatAssist.isBusy()) {
+
+            return;
+        }
+
         ContinuousPlanner.tick(mc);
 
         CrystalPvP.tick(mc);
+    }
+
+    private static void handleKeybinds(
+            Minecraft mc
+    ) {
+
+        while (OPEN_MENU.consumeClick()) {
+
+            if (mc.screen == null
+                    && mc.player != null) {
+
+                mc.setScreen(
+                        new PremiumMenu()
+                );
+            }
+        }
+
+        while (TOTEM_KEY.consumeClick()) {
+
+            CombatAssist.toggleTotem();
+
+            saveCombatSettings();
+
+            showToggle(
+                    mc,
+                    "Auto Totem",
+                    CombatAssist.autoTotem
+            );
+        }
+
+        while (SWORD_KEY.consumeClick()) {
+
+            CombatAssist.toggleSword();
+
+            saveCombatSettings();
+
+            showToggle(
+                    mc,
+                    "Auto Sword",
+                    CombatAssist.autoSword
+            );
+        }
+
+        while (DEBUG_KEY.consumeClick()) {
+
+            debugMode = !debugMode;
+
+            showToggle(
+                    mc,
+                    "Diagnostics",
+                    debugMode
+            );
+        }
+    }
+
+    private static void showToggle(
+            Minecraft mc,
+            String name,
+            boolean enabled
+    ) {
+
+        if (mc.player == null) {
+
+            return;
+        }
+
+        String state = enabled
+                ? "§aON"
+                : "§cOFF";
+
+        mc.player.displayClientMessage(
+                Component.literal(
+                        "§dPremium §8» §f"
+                                + name
+                                + " §8| "
+                                + state
+                ),
+                true
+        );
     }
 
     private static void diagnosticTick(
@@ -178,6 +302,7 @@ public class PremiumClient implements ClientModInitializer {
         }
 
         if (mc.player.tickCount % 5 != 0) {
+
             return;
         }
 
@@ -241,7 +366,10 @@ public class PremiumClient implements ClientModInitializer {
             String message
     ) {
 
-        if (mc.player == null) return;
+        if (mc.player == null) {
+
+            return;
+        }
 
         mc.player.displayClientMessage(
                 Component.literal(
