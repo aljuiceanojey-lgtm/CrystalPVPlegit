@@ -2,87 +2,701 @@ package dev.premium.client.gui;
 
 import dev.premium.client.PremiumClient;
 
+import dev.premium.client.config.ClientConfig;
+
 import dev.premium.client.modules.CombatAssist;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 
-import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.components.Button;
+
+import net.minecraft.client.gui.screens.Screen;
 
 import net.minecraft.network.chat.Component;
 
 public class PremiumMenu extends Screen {
 
-    private static final int BACKGROUND = 0xFA0D0D16;
-    private static final int CARD = 0xFF181824;
-    private static final int HOVER = 0xFF252038;
-    private static final int BORDER = 0xFF302B42;
+    private static final int PANEL =
+            0xFA101019;
 
-    private static final int PURPLE = 0xFFA855F7;
-    private static final int PURPLE_DARK = 0xFF7C3AED;
+    private static final int SIDEBAR =
+            0xFF151522;
 
-    private static final int WHITE = 0xFFF5F5FF;
-    private static final int GRAY = 0xFF9999AD;
+    private static final int CARD =
+            0xFF1D1D2D;
 
-    private static final int GREEN = 0xFF50FA9B;
-    private static final int RED = 0xFFFF647C;
+    private static final int HOVER =
+            0xFF29233D;
 
-    private static final int GOLD = 0xFFFFD700;
+    private static final int PURPLE =
+            0xFFB36BFF;
 
-    private static final int PANEL_WIDTH = 308;
-    private static final int PANEL_HEIGHT = 222;
+    private static final int DARK_PURPLE =
+            0xFF783AC5;
 
-    private static final int CARD_WIDTH = 138;
-    private static final int CARD_HEIGHT = 60;
+    private static final int WHITE =
+            0xFFFFFFFF;
 
-    private final float[] toggleAnimation =
-            new float[4];
+    private static final int GRAY =
+            0xFF9999AD;
+
+    private static final int GREEN =
+            0xFF55FF99;
+
+    private static final int GOLD =
+            0xFFFFD700;
+
+    private static final int BORDER =
+            0xFF353049;
+
+    private static final int MENU_WIDTH = 310;
+
+    private static final int MENU_HEIGHT = 218;
+
+    private final ClientConfig config =
+            PremiumClient.CONFIG;
 
     private int left;
+
     private int top;
 
-    private int selectedModule = -1;
+    private int page;
 
-    private final String[] moduleNames = {
+    private static final String[] MODULES = {
 
             "Auto Totem",
+
             "Crystal Macro",
+
             "Anchor Macro",
+
             "Auto Sword"
     };
 
-    private final String[] descriptions = {
+    private static final String[] DESCRIPTIONS = {
 
             "Automatic inventory",
+
             "Place and break",
+
             "Charge and detonate",
+
             "Attack and restore"
     };
 
-    private final int[] iconColors = {
+    private static final int[] COLORS = {
 
             0xFFFFD700,
-            0xFF55EAFF,
-            0xFFC66BFF,
-            0xFFFF7487
+
+            0xFF48E9FF,
+
+            0xFFBD67FF,
+
+            0xFFFF647C
     };
 
     public PremiumMenu() {
 
+        this(0);
+    }
+
+    public PremiumMenu(int page) {
+
         super(Component.literal("Premium Client"));
+
+        this.page = page;
     }
 
     @Override
     protected void init() {
 
-        left = width / 2 - PANEL_WIDTH / 2;
+        left = width / 2 - MENU_WIDTH / 2;
 
-        top = height / 2 - PANEL_HEIGHT / 2;
+        top = height / 2 - MENU_HEIGHT / 2;
+
+        createSidebar();
+
+        createCloseButton();
+
+        if (page == 0) {
+
+            createDashboard();
+
+        } else {
+
+            createSettings();
+        }
+    }
+
+    private void createSidebar() {
+
+        addRenderableWidget(
+
+                Button.builder(
+
+                        Component.literal(
+                                page == 0
+                                        ? "§dCombat"
+                                        : "Combat"
+                        ),
+
+                        button -> openPage(0)
+
+                ).bounds(
+
+                        left + 7,
+
+                        top + 71,
+
+                        73,
+
+                        20
+
+                ).build()
+        );
+
+        addRenderableWidget(
+
+                Button.builder(
+
+                        Component.literal(
+                                page == 5
+                                        ? "§dSettings"
+                                        : "Settings"
+                        ),
+
+                        button -> openPage(5)
+
+                ).bounds(
+
+                        left + 7,
+
+                        top + 96,
+
+                        73,
+
+                        20
+
+                ).build()
+        );
+    }
+
+    private void createCloseButton() {
+
+        addRenderableWidget(
+
+                Button.builder(
+
+                        Component.literal("§cX"),
+
+                        button -> closeMenu()
+
+                ).bounds(
+
+                        left + 282,
+
+                        top + 8,
+
+                        19,
+
+                        18
+
+                ).build()
+        );
+    }
+
+    private void createDashboard() {
 
         for (int i = 0; i < 4; i++) {
 
-            toggleAnimation[i] =
-                    isEnabled(i) ? 1.0F : 0.0F;
+            final int module = i;
+
+            int y = top + 36 + i * 43;
+
+            addRenderableWidget(
+
+                    Button.builder(
+
+                            toggleText(
+                                    moduleEnabled(module)
+                            ),
+
+                            button -> {
+
+                                toggleModule(module);
+
+                                button.setMessage(
+
+                                        toggleText(
+
+                                                moduleEnabled(
+                                                        module
+                                                )
+                                        )
+                                );
+                            }
+
+                    ).bounds(
+
+                            left + 232,
+
+                            y + 9,
+
+                            40,
+
+                            18
+
+                    ).build()
+            );
+
+            addRenderableWidget(
+
+                    Button.builder(
+
+                            Component.literal("§d>"),
+
+                            button -> openPage(
+                                    module + 1
+                            )
+
+                    ).bounds(
+
+                            left + 276,
+
+                            y + 9,
+
+                            20,
+
+                            18
+
+                    ).build()
+            );
+        }
+    }
+
+    private void createSettings() {
+
+        String[] labels = settingLabels();
+
+        for (int i = 0; i < labels.length; i++) {
+
+            final int index = i;
+
+            int y = top + 36 + i * 25;
+
+            addRenderableWidget(
+
+                    Button.builder(
+
+                            settingText(index),
+
+                            button -> {
+
+                                toggleSetting(index);
+
+                                button.setMessage(
+                                        settingText(index)
+                                );
+                            }
+
+                    ).bounds(
+
+                            left + 229,
+
+                            y + 2,
+
+                            66,
+
+                            18
+
+                    ).build()
+            );
+        }
+
+        addRenderableWidget(
+
+                Button.builder(
+
+                        Component.literal("Back"),
+
+                        button -> openPage(0)
+
+                ).bounds(
+
+                        left + 161,
+
+                        top + 188,
+
+                        78,
+
+                        19
+
+                ).build()
+        );
+    }
+
+    private String[] settingLabels() {
+
+        return switch (page) {
+
+            case 1 -> new String[] {
+
+                    "Auto Totem",
+
+                    "Auto Inventory"
+            };
+
+            case 2 -> new String[] {
+
+                    "Crystal Macro",
+
+                    "Auto Swap",
+
+                    "Swap Back",
+
+                    "Ghost Blocks",
+
+                    "Smart Mode",
+
+                    "Smart Damage"
+            };
+
+            case 3 -> new String[] {
+
+                    "Anchor Macro",
+
+                    "Auto Swap",
+
+                    "Swap Back",
+
+                    "Ghost Blocks",
+
+                    "Smart Mode",
+
+                    "Smart Damage"
+            };
+
+            case 4 -> new String[] {
+
+                    "Auto Sword",
+
+                    "Swap Back"
+            };
+
+            case 5 -> new String[] {
+
+                    "Target",
+
+                    "Smart Mode",
+
+                    "Smart Damage",
+
+                    "Anti Suicide",
+
+                    "Ghost Blocks",
+
+                    "Auto Swap"
+            };
+
+            default -> new String[0];
+        };
+    }
+
+    private boolean moduleEnabled(
+            int module
+    ) {
+
+        return switch (module) {
+
+            case 0 ->
+                    CombatAssist.autoTotem;
+
+            case 1 ->
+                    config.crystalEnabled
+                            && config.autoCrystal;
+
+            case 2 ->
+                    config.crystalEnabled
+                            && config.autoAnchor;
+
+            case 3 ->
+                    CombatAssist.autoSword;
+
+            default -> false;
+        };
+    }
+
+    private void toggleModule(
+            int module
+    ) {
+
+        switch (module) {
+
+            case 0 -> {
+
+                CombatAssist.autoTotem =
+                        !CombatAssist.autoTotem;
+            }
+
+            case 1 -> {
+
+                if (!config.crystalEnabled) {
+
+                    config.autoCrystal = true;
+
+                    config.autoAnchor = false;
+
+                } else {
+
+                    config.autoCrystal =
+                            !config.autoCrystal;
+                }
+
+                config.crystalEnabled =
+                        config.autoCrystal
+                                || config.autoAnchor;
+            }
+
+            case 2 -> {
+
+                if (!config.crystalEnabled) {
+
+                    config.autoAnchor = true;
+
+                    config.autoCrystal = false;
+
+                } else {
+
+                    config.autoAnchor =
+                            !config.autoAnchor;
+                }
+
+                config.crystalEnabled =
+                        config.autoCrystal
+                                || config.autoAnchor;
+            }
+
+            case 3 -> {
+
+                CombatAssist.autoSword =
+                        !CombatAssist.autoSword;
+            }
+        }
+
+        saveSettings();
+    }
+
+    private Component toggleText(
+            boolean enabled
+    ) {
+
+        return Component.literal(
+
+                enabled
+                        ? "§aON"
+                        : "§cOFF"
+        );
+    }
+
+    private Component settingText(
+            int index
+    ) {
+
+        if (page == 5 && index == 0) {
+
+            return Component.literal(
+
+                    config.playerOnly
+                            ? "§bPlayer"
+                            : "§eMob"
+            );
+        }
+
+        return toggleText(
+                settingEnabled(index)
+        );
+    }
+
+    private boolean settingEnabled(
+            int index
+    ) {
+
+        if (page >= 1
+                && page <= 4
+                && index == 0) {
+
+            return moduleEnabled(page - 1);
+        }
+
+        return switch (page) {
+
+            case 1 ->
+                    CombatAssist.autoInventory;
+
+            case 2, 3 -> switch (index) {
+
+                case 1 -> config.autoSwap;
+
+                case 2 -> config.swapBack;
+
+                case 3 -> config.ghostBlocks;
+
+                case 4 -> config.smartMode;
+
+                case 5 -> config.smartDamage;
+
+                default -> false;
+            };
+
+            case 4 ->
+                    CombatAssist.swordSwapBack;
+
+            case 5 -> switch (index) {
+
+                case 0 -> config.playerOnly;
+
+                case 1 -> config.smartMode;
+
+                case 2 -> config.smartDamage;
+
+                case 3 -> config.antiSuicide;
+
+                case 4 -> config.ghostBlocks;
+
+                case 5 -> config.autoSwap;
+
+                default -> false;
+            };
+
+            default -> false;
+        };
+    }
+
+    private void toggleSetting(
+            int index
+    ) {
+
+        if (page >= 1
+                && page <= 4
+                && index == 0) {
+
+            toggleModule(page - 1);
+
+            return;
+        }
+
+        switch (page) {
+
+            case 1 -> {
+
+                CombatAssist.autoInventory =
+                        !CombatAssist.autoInventory;
+            }
+
+            case 2, 3 -> {
+
+                switch (index) {
+
+                    case 1 ->
+                            config.autoSwap =
+                                    !config.autoSwap;
+
+                    case 2 ->
+                            config.swapBack =
+                                    !config.swapBack;
+
+                    case 3 ->
+                            config.ghostBlocks =
+                                    !config.ghostBlocks;
+
+                    case 4 ->
+                            config.smartMode =
+                                    !config.smartMode;
+
+                    case 5 ->
+                            config.smartDamage =
+                                    !config.smartDamage;
+                }
+            }
+
+            case 4 -> {
+
+                CombatAssist.swordSwapBack =
+                        !CombatAssist.swordSwapBack;
+            }
+
+            case 5 -> {
+
+                switch (index) {
+
+                    case 0 ->
+                            config.playerOnly =
+                                    !config.playerOnly;
+
+                    case 1 ->
+                            config.smartMode =
+                                    !config.smartMode;
+
+                    case 2 ->
+                            config.smartDamage =
+                                    !config.smartDamage;
+
+                    case 3 ->
+                            config.antiSuicide =
+                                    !config.antiSuicide;
+
+                    case 4 ->
+                            config.ghostBlocks =
+                                    !config.ghostBlocks;
+
+                    case 5 ->
+                            config.autoSwap =
+                                    !config.autoSwap;
+                }
+            }
+        }
+
+        saveSettings();
+    }
+
+    private void saveSettings() {
+
+        config.autoTotem =
+                CombatAssist.autoTotem;
+
+        config.autoSword =
+                CombatAssist.autoSword;
+
+        config.autoInventory =
+                CombatAssist.autoInventory;
+
+        config.swordSwapBack =
+                CombatAssist.swordSwapBack;
+
+        config.save();
+    }
+
+    private void openPage(
+            int newPage
+    ) {
+
+        saveSettings();
+
+        if (minecraft != null) {
+
+            minecraft.setScreen(
+                    new PremiumMenu(newPage)
+            );
+        }
+    }
+
+    private void closeMenu() {
+
+        saveSettings();
+
+        if (minecraft != null) {
+
+            minecraft.setScreen(null);
         }
     }
 
@@ -94,7 +708,7 @@ public class PremiumMenu extends Screen {
             float delta
     ) {
 
-        // The background is drawn once in render.
+        // Drawn once in render.
     }
 
     @Override
@@ -113,33 +727,25 @@ public class PremiumMenu extends Screen {
         );
 
         graphics.fill(
+
                 0,
+
                 0,
+
                 width,
+
                 height,
-                0x66000000
+
+                0x55000000
         );
 
-        drawShadow(graphics);
+        drawBackgroundPanel(graphics);
 
-        roundedPanel(
-                graphics,
-                left,
-                top,
-                PANEL_WIDTH,
-                PANEL_HEIGHT,
-                BACKGROUND
-        );
+        drawSidebar(graphics);
 
-        drawAccent(graphics);
+        drawHeader(graphics);
 
-        drawHeader(
-                graphics,
-                mouseX,
-                mouseY
-        );
-
-        if (selectedModule == -1) {
+        if (page == 0) {
 
             drawDashboard(
                     graphics,
@@ -149,176 +755,270 @@ public class PremiumMenu extends Screen {
 
         } else {
 
-            drawSettings(
+            drawSettingsPage(
                     graphics,
                     mouseX,
                     mouseY
             );
         }
 
-        drawFooter(graphics);
+        super.render(
+                graphics,
+                mouseX,
+                mouseY,
+                delta
+        );
     }
 
-    private void drawShadow(
+    private void drawBackgroundPanel(
             GuiGraphics graphics
     ) {
 
         roundedPanel(
+
                 graphics,
+
                 left - 5,
+
                 top - 5,
-                PANEL_WIDTH + 10,
-                PANEL_HEIGHT + 10,
-                0x20000000
+
+                MENU_WIDTH + 10,
+
+                MENU_HEIGHT + 10,
+
+                0x33000000
         );
 
         roundedPanel(
-                graphics,
-                left - 3,
-                top - 3,
-                PANEL_WIDTH + 6,
-                PANEL_HEIGHT + 6,
-                0x25000000
-        );
 
-        roundedPanel(
                 graphics,
+
                 left - 1,
+
                 top - 1,
-                PANEL_WIDTH + 2,
-                PANEL_HEIGHT + 2,
-                0xFF38284D
+
+                MENU_WIDTH + 2,
+
+                MENU_HEIGHT + 2,
+
+                DARK_PURPLE
+        );
+
+        roundedPanel(
+
+                graphics,
+
+                left,
+
+                top,
+
+                MENU_WIDTH,
+
+                MENU_HEIGHT,
+
+                PANEL
+        );
+
+        graphics.fill(
+
+                left + 6,
+
+                top,
+
+                left + MENU_WIDTH - 6,
+
+                top + 2,
+
+                PURPLE
         );
     }
 
-    private void drawAccent(
+    private void drawSidebar(
             GuiGraphics graphics
     ) {
 
-        graphics.fill(
-                left + 6,
-                top,
-                left + PANEL_WIDTH - 6,
-                top + 1,
-                PURPLE_DARK
+        roundedPanel(
+
+                graphics,
+
+                left + 3,
+
+                top + 3,
+
+                81,
+
+                MENU_HEIGHT - 6,
+
+                SIDEBAR
         );
 
         graphics.fill(
-                left + 75,
-                top,
-                left + PANEL_WIDTH - 75,
-                top + 2,
+
+                left + 86,
+
+                top + 7,
+
+                left + 87,
+
+                top + MENU_HEIGHT - 7,
+
+                BORDER
+        );
+
+        drawCrown(
+
+                graphics,
+
+                left + 43,
+
+                top + 11
+        );
+
+        graphics.drawCenteredString(
+
+                font,
+
+                "PREMIUM",
+
+                left + 43,
+
+                top + 33,
+
+                WHITE
+        );
+
+        graphics.drawCenteredString(
+
+                font,
+
+                "C L I E N T",
+
+                left + 43,
+
+                top + 45,
+
                 PURPLE
+        );
+
+        graphics.fill(
+
+                left + 10,
+
+                top + 60,
+
+                left + 76,
+
+                top + 61,
+
+                BORDER
+        );
+
+        graphics.fill(
+
+                left + 10,
+
+                top + 174,
+
+                left + 76,
+
+                top + 175,
+
+                BORDER
+        );
+
+        int enabled = 0;
+
+        for (int i = 0; i < 4; i++) {
+
+            if (moduleEnabled(i)) {
+
+                enabled++;
+            }
+        }
+
+        graphics.drawCenteredString(
+
+                font,
+
+                enabled + " Active",
+
+                left + 43,
+
+                top + 183,
+
+                GREEN
+        );
+
+        graphics.drawCenteredString(
+
+                font,
+
+                "V3.0 UI",
+
+                left + 43,
+
+                top + 199,
+
+                GRAY
         );
     }
 
     private void drawHeader(
-            GuiGraphics graphics,
-            int mouseX,
-            int mouseY
+            GuiGraphics graphics
     ) {
 
-        roundedPanel(
-                graphics,
-                left + 10,
-                top + 9,
-                30,
-                27,
-                0xFF292037
-        );
+        String title = switch (page) {
 
-        PremiumLogo.draw(
-                graphics,
-                left + 25,
-                top + 14
-        );
+            case 1 -> "AUTO TOTEM";
+
+            case 2 -> "CRYSTAL MACRO";
+
+            case 3 -> "ANCHOR MACRO";
+
+            case 4 -> "AUTO SWORD";
+
+            case 5 -> "GENERAL SETTINGS";
+
+            default -> "COMBAT MODULES";
+        };
 
         graphics.drawString(
+
                 font,
-                "PREMIUM",
-                left + 48,
-                top + 11,
+
+                title,
+
+                left + 98,
+
+                top + 13,
+
                 WHITE
         );
 
-        graphics.drawString(
-                font,
-                "C L I E N T",
-                left + 48,
-                top + 23,
-                PURPLE
-        );
+        graphics.fill(
 
-        int activeCount = 0;
+                left + 97,
 
-        for (int i = 0; i < 4; i++) {
+                top + 28,
 
-            if (isEnabled(i)) {
+                left + 298,
 
-                activeCount++;
-            }
-        }
+                top + 29,
 
-        roundedPanel(
-                graphics,
-                left + 204,
-                top + 13,
-                65,
-                17,
-                0xFF172B25
-        );
-
-        roundedPanel(
-                graphics,
-                left + 210,
-                top + 19,
-                5,
-                5,
-                GREEN
-        );
-
-        graphics.drawString(
-                font,
-                activeCount + " Active",
-                left + 220,
-                top + 18,
-                GREEN
-        );
-
-        boolean closeHover = inside(
-                mouseX,
-                mouseY,
-                left + 278,
-                top + 12,
-                19,
-                19
-        );
-
-        roundedPanel(
-                graphics,
-                left + 278,
-                top + 12,
-                19,
-                19,
-                closeHover
-                        ? 0xFF522337
-                        : CARD
-        );
-
-        graphics.drawCenteredString(
-                font,
-                "x",
-                left + 287,
-                top + 17,
-                closeHover ? RED : GRAY
+                BORDER
         );
 
         graphics.fill(
-                left + 12,
-                top + 43,
-                left + 296,
-                top + 44,
-                BORDER
+
+                left + 97,
+
+                top + 28,
+
+                left + 141,
+
+                top + 29,
+
+                PURPLE
         );
     }
 
@@ -328,739 +1028,223 @@ public class PremiumMenu extends Screen {
             int mouseY
     ) {
 
-        graphics.drawString(
-                font,
-                "COMBAT",
-                left + 12,
-                top + 50,
-                PURPLE
-        );
-
-        graphics.drawString(
-                font,
-                "4 MODULES",
-                left + 240,
-                top + 50,
-                GRAY
-        );
-
         for (int i = 0; i < 4; i++) {
 
-            int x = left + 12
-                    + (i % 2) * 146;
+            int x = left + 95;
 
-            int y = top + 64
-                    + (i / 2) * 66;
+            int y = top + 36 + i * 43;
 
-            drawModuleCard(
-                    graphics,
-                    i,
-                    x,
-                    y,
-                    mouseX,
-                    mouseY
-            );
-        }
-    }
+            boolean hovered =
 
-    private void drawModuleCard(
-            GuiGraphics graphics,
-            int module,
-            int x,
-            int y,
-            int mouseX,
-            int mouseY
-    ) {
+                    mouseX >= x
 
-        boolean enabled =
-                isEnabled(module);
+                    && mouseX < x + 205
 
-        boolean hovered = inside(
-                mouseX,
-                mouseY,
-                x,
-                y,
-                CARD_WIDTH,
-                CARD_HEIGHT
-        );
+                    && mouseY >= y
 
-        boolean gearHovered = inside(
-                mouseX,
-                mouseY,
-                x + 117,
-                y + 5,
-                16,
-                16
-        );
-
-        roundedPanel(
-                graphics,
-                x,
-                y,
-                CARD_WIDTH,
-                CARD_HEIGHT,
-                hovered
-                        ? 0xFF704099
-                        : BORDER
-        );
-
-        roundedPanel(
-                graphics,
-                x + 1,
-                y + 1,
-                CARD_WIDTH - 2,
-                CARD_HEIGHT - 2,
-                hovered ? HOVER : CARD
-        );
-
-        if (enabled) {
-
-            graphics.fill(
-                    x + 1,
-                    y + 8,
-                    x + 3,
-                    y + CARD_HEIGHT - 8,
-                    iconColors[module]
-            );
-        }
-
-        roundedPanel(
-                graphics,
-                x + 7,
-                y + 6,
-                17,
-                17,
-                0xFF302A42
-        );
-
-        drawModuleIcon(
-                graphics,
-                module,
-                x + 10,
-                y + 9
-        );
-
-        graphics.drawString(
-                font,
-                moduleNames[module],
-                x + 28,
-                y + 10,
-                WHITE
-        );
-
-        roundedPanel(
-                graphics,
-                x + 117,
-                y + 5,
-                16,
-                16,
-                gearHovered
-                        ? PURPLE_DARK
-                        : 0xFF302A42
-        );
-
-        drawGear(
-                graphics,
-                x + 120,
-                y + 8,
-                gearHovered ? WHITE : GRAY
-        );
-
-        graphics.drawString(
-                font,
-                descriptions[module],
-                x + 9,
-                y + 27,
-                GRAY
-        );
-
-        roundedPanel(
-                graphics,
-                x + 9,
-                y + 45,
-                5,
-                5,
-                enabled
-                        ? GREEN
-                        : 0xFF707084
-        );
-
-        graphics.drawString(
-                font,
-                enabled
-                        ? "Enabled"
-                        : "Disabled",
-                x + 18,
-                y + 43,
-                enabled ? GREEN : GRAY
-        );
-
-        float target =
-                enabled ? 1.0F : 0.0F;
-
-        toggleAnimation[module] +=
-                (target - toggleAnimation[module])
-                        * 0.24F;
-
-        drawSwitch(
-                graphics,
-                x + 103,
-                y + 41,
-                toggleAnimation[module],
-                enabled
-        );
-    }
-
-    private void drawSwitch(
-            GuiGraphics graphics,
-            int x,
-            int y,
-            float progress,
-            boolean enabled
-    ) {
-
-        roundedPanel(
-                graphics,
-                x,
-                y,
-                26,
-                12,
-                enabled
-                        ? PURPLE_DARK
-                        : 0xFF3C3C4D
-        );
-
-        int offset =
-                Math.round(progress * 14.0F);
-
-        roundedPanel(
-                graphics,
-                x + 2 + offset,
-                y + 2,
-                8,
-                8,
-                enabled
-                        ? WHITE
-                        : 0xFFB0B0C0
-        );
-    }
-
-    private void drawSettings(
-            GuiGraphics graphics,
-            int mouseX,
-            int mouseY
-    ) {
-
-        boolean backHover = inside(
-                mouseX,
-                mouseY,
-                left + 12,
-                top + 49,
-                24,
-                17
-        );
-
-        roundedPanel(
-                graphics,
-                left + 12,
-                top + 49,
-                24,
-                17,
-                backHover ? PURPLE_DARK : CARD
-        );
-
-        graphics.drawCenteredString(
-                font,
-                "<",
-                left + 24,
-                top + 54,
-                WHITE
-        );
-
-        graphics.drawString(
-                font,
-                moduleNames[selectedModule]
-                        + " Settings",
-                left + 44,
-                top + 54,
-                WHITE
-        );
-
-        String[] labels =
-                getSettingLabels(selectedModule);
-
-        for (int i = 0; i < labels.length; i++) {
-
-            int x = left + 12;
-
-            int y = top + 73 + i * 24;
-
-            boolean hovered = inside(
-                    mouseX,
-                    mouseY,
-                    x,
-                    y,
-                    284,
-                    21
-            );
-
-            boolean enabled =
-                    getSettingValue(
-                            selectedModule,
-                            i
-                    );
+                    && mouseY < y + 37;
 
             roundedPanel(
+
                     graphics,
+
                     x,
+
                     y,
-                    284,
-                    21,
+
+                    205,
+
+                    37,
+
+                    hovered ? HOVER : CARD
+            );
+
+            graphics.fill(
+
+                    x + 2,
+
+                    y + 6,
+
+                    x + 4,
+
+                    y + 31,
+
+                    COLORS[i]
+            );
+
+            graphics.drawString(
+
+                    font,
+
+                    MODULES[i],
+
+                    x + 11,
+
+                    y + 7,
+
+                    WHITE
+            );
+
+            graphics.drawString(
+
+                    font,
+
+                    DESCRIPTIONS[i],
+
+                    x + 11,
+
+                    y + 21,
+
+                    GRAY
+            );
+
+            if (moduleEnabled(i)) {
+
+                graphics.fill(
+
+                        x + 124,
+
+                        y + 8,
+
+                        x + 128,
+
+                        y + 12,
+
+                        GREEN
+                );
+            }
+        }
+    }
+
+    private void drawSettingsPage(
+            GuiGraphics graphics,
+            int mouseX,
+            int mouseY
+    ) {
+
+        String[] labels =
+                settingLabels();
+
+        for (int i = 0;
+             i < labels.length;
+             i++) {
+
+            int x = left + 95;
+
+            int y = top + 36 + i * 25;
+
+            boolean hovered =
+
+                    mouseX >= x
+
+                    && mouseX < x + 205
+
+                    && mouseY >= y
+
+                    && mouseY < y + 22;
+
+            roundedPanel(
+
+                    graphics,
+
+                    x,
+
+                    y,
+
+                    205,
+
+                    22,
+
                     hovered ? HOVER : CARD
             );
 
             graphics.drawString(
+
                     font,
+
                     labels[i],
+
                     x + 9,
+
                     y + 7,
-                    WHITE
-            );
 
-            drawSwitch(
-                    graphics,
-                    x + 248,
-                    y + 5,
-                    enabled ? 1.0F : 0.0F,
-                    enabled
-            );
-        }
-
-        if (selectedModule == 1
-                || selectedModule == 2) {
-
-            boolean hovered = inside(
-                    mouseX,
-                    mouseY,
-                    left + 12,
-                    top + 171,
-                    284,
-                    20
-            );
-
-            roundedPanel(
-                    graphics,
-                    left + 12,
-                    top + 171,
-                    284,
-                    20,
-                    hovered
-                            ? PURPLE_DARK
-                            : 0xFF302043
-            );
-
-            graphics.drawCenteredString(
-                    font,
-                    "Advanced Settings >",
-                    left + 154,
-                    top + 177,
                     WHITE
             );
         }
     }
 
-    private String[] getSettingLabels(
-            int module
-    ) {
-
-        return switch (module) {
-
-            case 0 -> new String[] {
-
-                    "Auto Totem",
-                    "Auto Open Inventory"
-            };
-
-            case 1 -> new String[] {
-
-                    "Crystal Macro",
-                    "Auto Swap",
-                    "Swap Back",
-                    "Ghost Blocks"
-            };
-
-            case 2 -> new String[] {
-
-                    "Anchor Macro",
-                    "Auto Swap",
-                    "Swap Back",
-                    "Ghost Blocks"
-            };
-
-            case 3 -> new String[] {
-
-                    "Auto Sword",
-                    "Swap Back After Attack"
-            };
-
-            default -> new String[0];
-        };
-    }
-
-    private boolean getSettingValue(
-            int module,
-            int setting
-    ) {
-
-        if (setting == 0) {
-
-            return isEnabled(module);
-        }
-
-        return switch (module) {
-
-            case 0 ->
-                    CombatAssist.autoInventory;
-
-            case 1, 2 -> switch (setting) {
-
-                case 1 ->
-                        PremiumClient.CONFIG.autoSwap;
-
-                case 2 ->
-                        PremiumClient.CONFIG.swapBack;
-
-                case 3 ->
-                        PremiumClient.CONFIG.ghostBlocks;
-
-                default -> false;
-            };
-
-            case 3 ->
-                    CombatAssist.swordSwapBack;
-
-            default -> false;
-        };
-    }
-
-    private void toggleSetting(
-            int module,
-            int setting
-    ) {
-
-        if (setting == 0) {
-
-            toggleModule(module);
-
-            return;
-        }
-
-        switch (module) {
-
-            case 0 -> {
-
-                CombatAssist.autoInventory =
-                        !CombatAssist.autoInventory;
-            }
-
-            case 1, 2 -> {
-
-                switch (setting) {
-
-                    case 1 -> {
-
-                        PremiumClient.CONFIG.autoSwap =
-                                !PremiumClient.CONFIG.autoSwap;
-                    }
-
-                    case 2 -> {
-
-                        PremiumClient.CONFIG.swapBack =
-                                !PremiumClient.CONFIG.swapBack;
-                    }
-
-                    case 3 -> {
-
-                        PremiumClient.CONFIG.ghostBlocks =
-                                !PremiumClient.CONFIG.ghostBlocks;
-                    }
-                }
-            }
-
-            case 3 -> {
-
-                CombatAssist.swordSwapBack =
-                        !CombatAssist.swordSwapBack;
-            }
-        }
-
-        saveSettings();
-    }
-
-    private boolean isEnabled(
-            int module
-    ) {
-
-        return switch (module) {
-
-            case 0 ->
-                    CombatAssist.autoTotem;
-
-            case 1 ->
-                    PremiumClient.CONFIG.crystalEnabled
-                    && PremiumClient.CONFIG.autoCrystal;
-
-            case 2 ->
-                    PremiumClient.CONFIG.crystalEnabled
-                    && PremiumClient.CONFIG.autoAnchor;
-
-            case 3 ->
-                    CombatAssist.autoSword;
-
-            default -> false;
-        };
-    }
-
-    private void toggleModule(
-            int module
-    ) {
-
-        var config = PremiumClient.CONFIG;
-
-        switch (module) {
-
-            case 0 -> CombatAssist.toggleTotem();
-
-            case 1 -> {
-
-                if (!config.crystalEnabled) {
-
-                    config.crystalEnabled = true;
-
-                    config.autoCrystal = true;
-
-                    config.autoAnchor = false;
-
-                } else {
-
-                    config.autoCrystal =
-                            !config.autoCrystal;
-                }
-
-                config.crystalEnabled =
-                        config.autoCrystal
-                        || config.autoAnchor;
-            }
-
-            case 2 -> {
-
-                if (!config.crystalEnabled) {
-
-                    config.crystalEnabled = true;
-
-                    config.autoAnchor = true;
-
-                    config.autoCrystal = false;
-
-                } else {
-
-                    config.autoAnchor =
-                            !config.autoAnchor;
-                }
-
-                config.crystalEnabled =
-                        config.autoCrystal
-                        || config.autoAnchor;
-            }
-
-            case 3 -> CombatAssist.toggleSword();
-        }
-
-        saveSettings();
-    }
-
-    private void saveSettings() {
-
-        PremiumClient.CONFIG.autoTotem =
-                CombatAssist.autoTotem;
-
-        PremiumClient.CONFIG.autoSword =
-                CombatAssist.autoSword;
-
-        PremiumClient.CONFIG.autoInventory =
-                CombatAssist.autoInventory;
-
-        PremiumClient.CONFIG.swordSwapBack =
-                CombatAssist.swordSwapBack;
-
-        PremiumClient.CONFIG.save();
-    }
-
-    private void drawFooter(
-            GuiGraphics graphics
-    ) {
-
-        graphics.fill(
-                left + 12,
-                top + 197,
-                left + 296,
-                top + 198,
-                BORDER
-        );
-
-        graphics.drawString(
-                font,
-                "RIGHT SHIFT",
-                left + 13,
-                top + 205,
-                GRAY
-        );
-
-        graphics.drawString(
-                font,
-                "PREMIUM",
-                left + 130,
-                top + 205,
-                PURPLE
-        );
-
-        graphics.drawString(
-                font,
-                "v2.0 UI",
-                left + 250,
-                top + 205,
-                GRAY
-        );
-    }
-
-    private void drawGear(
+    private void drawCrown(
             GuiGraphics graphics,
-            int x,
-            int y,
-            int color
-    ) {
-
-        String[] pixels = {
-
-                "00011000",
-                "01011010",
-                "11111111",
-                "01100110",
-                "01100110",
-                "11111111",
-                "01011010",
-                "00011000"
-        };
-
-        drawPixels(
-                graphics,
-                pixels,
-                x + 1,
-                y + 1,
-                color
-        );
-    }
-
-    private void drawModuleIcon(
-            GuiGraphics graphics,
-            int module,
-            int x,
+            int centerX,
             int y
     ) {
 
-        String[] pixels = switch (module) {
+        String[] crown = {
 
-            case 0 -> new String[] {
+                "0000001000000",
 
-                    "000111000",
-                    "001111100",
-                    "001010100",
-                    "001111100",
-                    "111111111",
-                    "111111111",
-                    "000111000",
-                    "001111100",
-                    "000101000"
-            };
+                "1000011100001",
 
-            case 1 -> new String[] {
+                "1100011100011",
 
-                    "000010000",
-                    "000111000",
-                    "001111100",
-                    "011010110",
-                    "110010011",
-                    "011010110",
-                    "001111100",
-                    "000111000",
-                    "000010000"
-            };
+                "1110111110111",
 
-            case 2 -> new String[] {
+                "0111111111110",
 
-                    "011111110",
-                    "110000011",
-                    "101111101",
-                    "101000101",
-                    "101010101",
-                    "101000101",
-                    "101111101",
-                    "110000011",
-                    "011111110"
-            };
+                "0112112112110",
 
-            case 3 -> new String[] {
+                "0111111111110",
 
-                    "000000011",
-                    "000000111",
-                    "000001110",
-                    "000011100",
-                    "010111000",
-                    "001110000",
-                    "001100000",
-                    "010010000",
-                    "100000000"
-            };
-
-            default -> new String[0];
+                "0333333333330"
         };
 
-        drawPixels(
-                graphics,
-                pixels,
-                x,
-                y,
-                iconColors[module]
-        );
-    }
+        int size = 2;
 
-    private void drawPixels(
-            GuiGraphics graphics,
-            String[] pixels,
-            int x,
-            int y,
-            int color
-    ) {
+        int startX = centerX - 13;
 
         for (int row = 0;
-             row < pixels.length;
+             row < crown.length;
              row++) {
 
             for (int col = 0;
-                 col < pixels[row].length();
+                 col < crown[row].length();
                  col++) {
 
-                if (pixels[row].charAt(col)
-                        == '1') {
+                char pixel =
+                        crown[row].charAt(col);
 
-                    graphics.fill(
-                            x + col,
-                            y + row,
-                            x + col + 1,
-                            y + row + 1,
-                            color
-                    );
+                int color = switch (pixel) {
+
+                    case '1' -> GOLD;
+
+                    case '2' -> PURPLE;
+
+                    case '3' -> 0xFFFFA500;
+
+                    default -> 0;
+                };
+
+                if (color == 0) {
+
+                    continue;
                 }
+
+                int px = startX + col * size;
+
+                int py = y + row * size;
+
+                graphics.fill(
+
+                        px,
+
+                        py,
+
+                        px + size,
+
+                        py + size,
+
+                        color
+                );
             }
         }
     }
@@ -1074,22 +1258,18 @@ public class PremiumMenu extends Screen {
             int color
     ) {
 
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-
-        int radius = Math.min(
-                5,
-                Math.min(w, h) / 2
-        );
-
-        if (radius < 2) {
+        if (w < 7 || h < 7) {
 
             graphics.fill(
+
                     x,
+
                     y,
+
                     x + w,
+
                     y + h,
+
                     color
             );
 
@@ -1097,201 +1277,68 @@ public class PremiumMenu extends Screen {
         }
 
         graphics.fill(
-                x,
-                y + radius,
-                x + w,
-                y + h - radius,
+
+                x + 3,
+
+                y,
+
+                x + w - 3,
+
+                y + h,
+
                 color
         );
 
-        for (int i = 0; i < radius; i++) {
+        graphics.fill(
 
-            double dy =
-                    radius - i - 0.5;
+                x + 1,
 
-            int inset = (int) Math.ceil(
-                    radius - Math.sqrt(
-                            radius * radius
-                                    - dy * dy
-                    )
-            );
+                y + 1,
 
-            graphics.fill(
-                    x + inset,
-                    y + i,
-                    x + w - inset,
-                    y + i + 1,
-                    color
-            );
+                x + 3,
 
-            graphics.fill(
-                    x + inset,
-                    y + h - i - 1,
-                    x + w - inset,
-                    y + h - i,
-                    color
-            );
-        }
-    }
+                y + h - 1,
 
-    private boolean inside(
-            double mouseX,
-            double mouseY,
-            int x,
-            int y,
-            int w,
-            int h
-    ) {
+                color
+        );
 
-        return mouseX >= x
-                && mouseX < x + w
-                && mouseY >= y
-                && mouseY < y + h;
-    }
+        graphics.fill(
 
-    @Override
-    public boolean mouseClicked(
-            MouseButtonEvent event,
-            boolean doubleClick
-    ) {
+                x + w - 3,
 
-        if (event.button() != 0) {
+                y + 1,
 
-            return super.mouseClicked(
-                    event,
-                    doubleClick
-            );
-        }
+                x + w - 1,
 
-        double mx = event.x();
+                y + h - 1,
 
-        double my = event.y();
+                color
+        );
 
-        if (inside(
-                mx,
-                my,
-                left + 278,
-                top + 12,
-                19,
-                19
-        )) {
+        graphics.fill(
 
-            saveSettings();
+                x,
 
-            super.onClose();
+                y + 3,
 
-            return true;
-        }
+                x + 1,
 
-        if (selectedModule == -1) {
+                y + h - 3,
 
-            for (int i = 0; i < 4; i++) {
+                color
+        );
 
-                int x = left + 12
-                        + (i % 2) * 146;
+        graphics.fill(
 
-                int y = top + 64
-                        + (i / 2) * 66;
+                x + w - 1,
 
-                if (inside(
-                        mx,
-                        my,
-                        x + 117,
-                        y + 5,
-                        16,
-                        16
-                )) {
+                y + 3,
 
-                    selectedModule = i;
+                x + w,
 
-                    return true;
-                }
+                y + h - 3,
 
-                if (inside(
-                        mx,
-                        my,
-                        x,
-                        y,
-                        CARD_WIDTH,
-                        CARD_HEIGHT
-                )) {
-
-                    toggleModule(i);
-
-                    return true;
-                }
-            }
-
-        } else {
-
-            if (inside(
-                    mx,
-                    my,
-                    left + 12,
-                    top + 49,
-                    24,
-                    17
-            )) {
-
-                selectedModule = -1;
-
-                return true;
-            }
-
-            String[] settings =
-                    getSettingLabels(
-                            selectedModule
-                    );
-
-            for (int i = 0;
-                 i < settings.length;
-                 i++) {
-
-                int y = top + 73 + i * 24;
-
-                if (inside(
-                        mx,
-                        my,
-                        left + 12,
-                        y,
-                        284,
-                        21
-                )) {
-
-                    toggleSetting(
-                            selectedModule,
-                            i
-                    );
-
-                    return true;
-                }
-            }
-
-            if ((selectedModule == 1
-                    || selectedModule == 2)
-                    && inside(
-                            mx,
-                            my,
-                            left + 12,
-                            top + 171,
-                            284,
-                            20
-                    )) {
-
-                if (minecraft != null) {
-
-                    minecraft.setScreen(
-                            new SettingsMenu(this)
-                    );
-                }
-
-                return true;
-            }
-        }
-
-        return super.mouseClicked(
-                event,
-                doubleClick
+                color
         );
     }
 
@@ -1300,14 +1347,14 @@ public class PremiumMenu extends Screen {
 
         saveSettings();
 
-        if (selectedModule != -1) {
+        if (page != 0) {
 
-            selectedModule = -1;
+            openPage(0);
 
-            return;
+        } else {
+
+            closeMenu();
         }
-
-        super.onClose();
     }
 
     @Override
