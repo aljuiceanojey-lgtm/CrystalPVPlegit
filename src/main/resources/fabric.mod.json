@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "premiumclient",
+  "version": "${version}",
+  "name": "Premium Client",
+  "description": "Premium Client for Minecraft 1.21.11",
+  "authors": [
+    "Premium Client"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.premium.client.PremiumClient"
+    ]
+  },
+  "license": "All-Rights-Reserved",
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
